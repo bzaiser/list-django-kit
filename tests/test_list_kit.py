@@ -668,6 +668,43 @@ class ListKitTests(TestCase):
         self.assertIn("Clara Public (öffentlich)", names)
         self.assertIn("Dieter Intern", names)
 
+    def test_builder_edit_saves_3x3_cover_position_wrap_and_full_footer(self):
+        self.client.force_login(self.staff)
+        tpl = ListTemplate.objects.create(
+            name="Cover 3x3 Test",
+            slug="cover-3x3-test",
+            use_cover_image=True,
+        )
+        res = self.client.post(
+            reverse("list_kit:builder_edit", args=[tpl.id]),
+            {
+                "name": tpl.name,
+                "ui_layout_mode": "cards",
+                "ui_card_width": "1/2",
+                "ui_density": "normal",
+                "ui_cover_position": "middle-right",
+                "ui_cover_shape": "circle",
+                "ui_cover_aspect": "square",
+                "ui_cover_size": "full",
+                "ui_cover_wrap": "on",
+                "ui_cover_full_footer": "on",
+            },
+        )
+        self.assertEqual(res.status_code, 302)
+        tpl.refresh_from_db()
+        cov = tpl.get_ui_style().get("cover_image", {})
+        self.assertEqual(cov.get("position"), "middle-right")
+        self.assertEqual(cov.get("shape"), "circle")
+        self.assertEqual(cov.get("aspect"), "square")
+        self.assertEqual(cov.get("size"), "full")
+        self.assertTrue(cov.get("wrap"))
+        self.assertTrue(cov.get("full_footer"))
+
+        get_res = self.client.get(reverse("list_kit:builder_edit", args=[tpl.id]))
+        self.assertContains(get_res, 'id="lk-cover-pos" value="middle-right"')
+        self.assertContains(get_res, 'id="lk-cover-wrap"')
+        self.assertContains(get_res, 'id="lk-cover-full-footer"')
+
 
 if __name__ == "__main__":
     import unittest

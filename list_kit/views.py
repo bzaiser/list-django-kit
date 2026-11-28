@@ -1164,15 +1164,29 @@ def builder_edit_view(request, pk=None):
             "footer_text": (request.POST.get("pdf_footer_text") or "").strip()[:160],
         }
 
-        c_pos = request.POST.get("ui_cover_position", "left")
+        _pos_legacy = {
+            "left": "middle-left",
+            "right": "middle-right",
+            "top": "top-center",
+            "bottom": "bottom-center",
+        }
+        _valid_pos = (
+            "top-left", "top-center", "top-right",
+            "middle-left", "middle-center", "middle-right",
+            "bottom-left", "bottom-center", "bottom-right",
+        )
+        c_pos = (request.POST.get("ui_cover_position") or "middle-left").strip()
+        c_pos = _pos_legacy.get(c_pos, c_pos)
         c_shape = request.POST.get("ui_cover_shape", "rounded")
         c_aspect = request.POST.get("ui_cover_aspect", "auto")
         c_size = request.POST.get("ui_cover_size", "md")
         cover_cfg = {
-            "position": c_pos if c_pos in ("left", "right", "top", "bottom") else "left",
+            "position": c_pos if c_pos in _valid_pos else "middle-left",
             "shape": c_shape if c_shape in ("rounded", "square", "circle") else "rounded",
             "aspect": c_aspect if c_aspect in ("auto", "landscape", "portrait", "square") else "auto",
-            "size": c_size if c_size in ("sm", "md", "lg") else "md",
+            "size": c_size if c_size in ("xs", "sm", "md", "lg", "xl", "full") else "md",
+            "wrap": request.POST.get("ui_cover_wrap") == "on",
+            "full_footer": request.POST.get("ui_cover_full_footer") == "on",
         }
 
         tpl.ui_style_json = {

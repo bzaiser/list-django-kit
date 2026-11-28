@@ -190,13 +190,26 @@
                 <div class="card-body p-3 d-flex flex-column gap-2 small">
                     <div class="row g-2">
                         <div class="col-6">
-                            <label class="form-label mb-1">Position</label>
-                            <select name="ui_cover_position" id="lk-cover-pos" class="form-select form-select-sm">
-                                <option value="left" {% if ui_style.cover_image.position == 'left' or not ui_style.cover_image %}selected{% endif %}>Links</option>
-                                <option value="right" {% if ui_style.cover_image.position == 'right' %}selected{% endif %}>Rechts</option>
-                                <option value="top" {% if ui_style.cover_image.position == 'top' %}selected{% endif %}>Oben</option>
-                                <option value="bottom" {% if ui_style.cover_image.position == 'bottom' %}selected{% endif %}>Unten</option>
-                            </select>
+                            <label class="form-label mb-1 d-block">Position (3×3)</label>
+                            {% with cur=ui_style.cover_image.position|default:"middle-left" %}
+                            <div class="lk-img-matrix-wrap d-inline-flex align-items-center gap-2" id="lk-cover-matrix">
+                                <input type="hidden" name="ui_cover_position" id="lk-cover-pos" value="{% if cur == 'left' %}middle-left{% elif cur == 'right' %}middle-right{% elif cur == 'top' %}top-center{% elif cur == 'bottom' %}bottom-center{% else %}{{ cur }}{% endif %}">
+                                <div class="d-grid border rounded-2 bg-body-tertiary" style="grid-template-columns: repeat(3, 11px); gap: 2px; padding: 3px;" role="group" aria-label="Titelbild-Position (3x3 Matrix)">
+                                    <button type="button" class="btn p-0 border-0 lk-matrix-dot {% if cur == 'top-left' %}btn-primary{% else %}btn-outline-secondary opacity-50{% endif %}" style="width:11px;height:11px;min-height:0;border-radius:2px;" data-pos="top-left" data-label="Oben links" title="Oben links"></button>
+                                    <button type="button" class="btn p-0 border-0 lk-matrix-dot {% if cur == 'top-center' or cur == 'top' %}btn-primary{% else %}btn-outline-secondary opacity-50{% endif %}" style="width:11px;height:11px;min-height:0;border-radius:2px;" data-pos="top-center" data-label="Oben mittig" title="Oben mittig"></button>
+                                    <button type="button" class="btn p-0 border-0 lk-matrix-dot {% if cur == 'top-right' %}btn-primary{% else %}btn-outline-secondary opacity-50{% endif %}" style="width:11px;height:11px;min-height:0;border-radius:2px;" data-pos="top-right" data-label="Oben rechts" title="Oben rechts"></button>
+                                    <button type="button" class="btn p-0 border-0 lk-matrix-dot {% if cur == 'middle-left' or cur == 'left' or not ui_style.cover_image %}btn-primary{% else %}btn-outline-secondary opacity-50{% endif %}" style="width:11px;height:11px;min-height:0;border-radius:2px;" data-pos="middle-left" data-label="Links mittig" title="Links mittig"></button>
+                                    <button type="button" class="btn p-0 border-0 lk-matrix-dot {% if cur == 'middle-center' %}btn-primary{% else %}btn-outline-secondary opacity-50{% endif %}" style="width:11px;height:11px;min-height:0;border-radius:2px;" data-pos="middle-center" data-label="Zentriert" title="Zentriert"></button>
+                                    <button type="button" class="btn p-0 border-0 lk-matrix-dot {% if cur == 'middle-right' or cur == 'right' %}btn-primary{% else %}btn-outline-secondary opacity-50{% endif %}" style="width:11px;height:11px;min-height:0;border-radius:2px;" data-pos="middle-right" data-label="Rechts mittig" title="Rechts mittig"></button>
+                                    <button type="button" class="btn p-0 border-0 lk-matrix-dot {% if cur == 'bottom-left' %}btn-primary{% else %}btn-outline-secondary opacity-50{% endif %}" style="width:11px;height:11px;min-height:0;border-radius:2px;" data-pos="bottom-left" data-label="Unten links" title="Unten links"></button>
+                                    <button type="button" class="btn p-0 border-0 lk-matrix-dot {% if cur == 'bottom-center' or cur == 'bottom' %}btn-primary{% else %}btn-outline-secondary opacity-50{% endif %}" style="width:11px;height:11px;min-height:0;border-radius:2px;" data-pos="bottom-center" data-label="Unten mittig" title="Unten mittig"></button>
+                                    <button type="button" class="btn p-0 border-0 lk-matrix-dot {% if cur == 'bottom-right' %}btn-primary{% else %}btn-outline-secondary opacity-50{% endif %}" style="width:11px;height:11px;min-height:0;border-radius:2px;" data-pos="bottom-right" data-label="Unten rechts" title="Unten rechts"></button>
+                                </div>
+                                <span class="text-muted" id="lk-cover-pos-label" style="font-size: 0.78rem;">
+                                    {% if cur == 'top-left' %}Oben links{% elif cur == 'top-center' or cur == 'top' %}Oben mittig{% elif cur == 'top-right' %}Oben rechts{% elif cur == 'middle-center' %}Zentriert{% elif cur == 'middle-right' or cur == 'right' %}Rechts mittig{% elif cur == 'bottom-left' %}Unten links{% elif cur == 'bottom-center' or cur == 'bottom' %}Unten mittig{% elif cur == 'bottom-right' %}Unten rechts{% else %}Links mittig{% endif %}
+                                </span>
+                            </div>
+                            {% endwith %}
                         </div>
                         <div class="col-6">
                             <label class="form-label mb-1">Form</label>
@@ -223,7 +236,18 @@
                                 <option value="md" {% if ui_style.cover_image.size == 'md' or not ui_style.cover_image %}selected{% endif %}>Mittel (128 px)</option>
                                 <option value="lg" {% if ui_style.cover_image.size == 'lg' %}selected{% endif %}>Groß (180 px)</option>
                                 <option value="xl" {% if ui_style.cover_image.size == 'xl' %}selected{% endif %}>Sehr groß (240 px)</option>
+                                <option value="full" {% if ui_style.cover_image.size == 'full' %}selected{% endif %}>Volle Breite (100 %)</option>
                             </select>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-3 pt-1">
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" name="ui_cover_wrap" id="lk-cover-wrap" {% if ui_style.cover_image.wrap %}checked{% endif %}>
+                            <label class="form-check-label" for="lk-cover-wrap">Textumfluss (bei Links/Rechts)</label>
+                        </div>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" name="ui_cover_full_footer" id="lk-cover-full-footer" {% if ui_style.cover_image.full_footer %}checked{% endif %}>
+                            <label class="form-check-label" for="lk-cover-full-footer">Extra Zeile für Fußzeile (volle Breite)</label>
                         </div>
                     </div>
                 </div>
@@ -618,19 +642,22 @@
         const colMap = { '1/4': 'col-3', '1/3': 'col-4', '1/2': 'col-6', '3/4': 'col-9', 'hero': 'col-12' };
         const colCls = colMap[width] || 'col-4';
         const creatorHtml = showCreator ? '<span class="text-muted" style="font-size:0.72rem;"><i class="bi bi-person me-1"></i>Redakteur</span>' : '';
-        const coverPos = coverPosSel ? coverPosSel.value : 'left';
+        const coverPos = coverPosSel ? coverPosSel.value : 'middle-left';
         const hasCover = activeKeys.includes('use_cover_image');
         function wrapWithCover(innerHtml, isRow) {
             if (!hasCover) return innerHtml;
             const imgHtml = renderCoverThumbHtml(isRow);
+            const isRight = coverPos === 'middle-right' || coverPos === 'right';
+            const isTop = coverPos.startsWith('top') || coverPos === 'middle-center';
+            const isBottom = coverPos.startsWith('bottom');
             if (isRow) {
-                return coverPos === 'right'
+                return isRight
                     ? '<div class="d-flex align-items-center justify-content-between gap-2 w-100"><div class="flex-grow-1 min-w-0">' + innerHtml + '</div>' + imgHtml + '</div>'
                     : '<div class="d-flex align-items-center gap-2 w-100">' + imgHtml + '<div class="flex-grow-1 min-w-0">' + innerHtml + '</div></div>';
             }
-            if (coverPos === 'top') return '<div class="d-flex flex-column gap-2">' + imgHtml + '<div>' + innerHtml + '</div></div>';
-            if (coverPos === 'bottom') return '<div class="d-flex flex-column gap-2"><div>' + innerHtml + '</div>' + imgHtml + '</div>';
-            if (coverPos === 'right') return '<div class="d-flex align-items-start gap-2"><div class="flex-grow-1 min-w-0">' + innerHtml + '</div>' + imgHtml + '</div>';
+            if (isTop) return '<div class="d-flex flex-column gap-2">' + imgHtml + '<div>' + innerHtml + '</div></div>';
+            if (isBottom) return '<div class="d-flex flex-column gap-2"><div>' + innerHtml + '</div>' + imgHtml + '</div>';
+            if (isRight) return '<div class="d-flex align-items-start gap-2"><div class="flex-grow-1 min-w-0">' + innerHtml + '</div>' + imgHtml + '</div>';
             return '<div class="d-flex align-items-start gap-2">' + imgHtml + '<div class="flex-grow-1 min-w-0">' + innerHtml + '</div></div>';
         }
 
@@ -719,7 +746,25 @@
         origRenderAll2();
     };
 
-    [layoutSel, widthSel, densitySel, genreSel, ctypeSel, coverPosSel, coverShapeSel, coverAspectSel, coverSizeSel].forEach(el => {
+    const coverMatrix = document.getElementById('lk-cover-matrix');
+    const coverPosLabel = document.getElementById('lk-cover-pos-label');
+    if (coverMatrix && coverPosSel) {
+        coverMatrix.querySelectorAll('.lk-matrix-dot').forEach(dot => {
+            dot.addEventListener('click', function () {
+                coverPosSel.value = dot.dataset.pos || 'middle-left';
+                if (coverPosLabel) coverPosLabel.textContent = dot.dataset.label || '';
+                coverMatrix.querySelectorAll('.lk-matrix-dot').forEach(d => {
+                    const active = d === dot;
+                    d.classList.toggle('btn-primary', active);
+                    d.classList.toggle('btn-outline-secondary', !active);
+                    d.classList.toggle('opacity-50', !active);
+                });
+                renderLivePreview();
+            });
+        });
+    }
+
+    [layoutSel, widthSel, densitySel, genreSel, ctypeSel, coverShapeSel, coverAspectSel, coverSizeSel].forEach(el => {
         if (el) el.onchange = renderLivePreview;
     });
     if (creatorChk) creatorChk.onchange = renderLivePreview;
