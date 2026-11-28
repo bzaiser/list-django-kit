@@ -476,9 +476,13 @@ def get_domain_masterdata_choices(content_type: str = "list", public_only: bool 
         p_qs = Person.objects.all()
         if hasattr(Person, "is_active"):
             p_qs = p_qs.filter(is_active=True)
-        if public_only and hasattr(Person, "is_public"):
-            p_qs = p_qs.filter(is_public=True)
-        res["persons"] = [{"id": p.id, "name": p.full_name} for p in p_qs.order_by("last_name", "first_name")[:200]]
+        res["persons"] = [
+            {
+                "id": p.id,
+                "name": f"{p.full_name} (öffentlich)" if (public_only and getattr(p, "is_public", False)) else p.full_name,
+            }
+            for p in p_qs.order_by("last_name", "first_name")[:200]
+        ]
     except Exception:
         pass
 

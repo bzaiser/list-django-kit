@@ -626,6 +626,48 @@ class ListKitTests(TestCase):
         html = r_det.content.decode()
         self.assertLess(html.index("Alpha"), html.index("Bravo"))
 
+    def test_public_collection_allows_selecting_all_active_persons_with_public_badge(self):
+        import sys
+        from types import ModuleType, SimpleNamespace
+        from unittest.mock import patch
+        from list_kit.services import get_domain_masterdata_choices
+
+        fake_people = [
+            SimpleNamespace(id=1, full_name="Clara Public", is_public=True, is_active=True),
+            SimpleNamespace(id=2, full_name="Dieter Intern", is_public=False, is_active=True),
+        ]
+
+        class FakeQS:
+            def __init__(self, rows):
+                self._rows = list(rows)
+            def filter(self, **kw):
+                return FakeQS([r for r in self._rows if all(getattr(r, k, None) == v for k, v in kw.items())])
+            def order_by(self, *args):
+                return self._rows
+            def __iter__(self):
+                return iter(self._rows)
+
+        fake_person_cls = SimpleNamespace(
+            is_active=True,
+            is_public=True,
+            objects=SimpleNamespace(all=lambda: FakeQS(fake_people)),
+        )
+        fake_cat_cls = SimpleNamespace(for_purpose=lambda *a: [])
+        fake_status_cls = SimpleNamespace(for_scope=lambda *a: [])
+        fake_doc_cls = SimpleNamespace(objects=SimpleNamespace(exclude=lambda **kw: FakeQS([])))
+        fake_mod = ModuleType("domain_kit.models")
+        fake_mod.Person = fake_person_cls
+        fake_mod.Category = fake_cat_cls
+        fake_mod.Status = fake_status_cls
+        fake_mod.Document = fake_doc_cls
+
+        with patch.dict(sys.modules, {"domain_kit.models": fake_mod}):
+            with patch("django.apps.apps.is_installed", side_effect=lambda name: name == "domain_kit"):
+                md = get_domain_masterdata_choices("list", public_only=True)
+        names = [p["name"] for p in md["persons"]]
+        self.assertIn("Clara Public (öffentlich)", names)
+        self.assertIn("Dieter Intern", names)
+
 
 if __name__ == "__main__":
     import unittest
