@@ -9,6 +9,7 @@ from .models import Entry, ListTemplate
 
 FIELD_DEFS = [
     {"key": "use_notes", "label": "Notizen / Text", "icon": "bi-card-text", "desc": "Freitext oder Beschreibung", "default_zone": "body"},
+    {"key": "use_subtitle", "label": "Teaser / Untertitel", "icon": "bi-text-paragraph", "desc": "Kurzer Untertitel oder Vorschau-Teaser (z. B. für News-Karten)", "default_zone": "body"},
     {"key": "use_rich_notes", "label": "WYSIWYG-Text (Notizen)", "icon": "bi-textarea-t", "desc": "Formatierter Text-Editor (Fett, Listen, Links) für Notizen", "default_zone": "body"},
     {"key": "use_status", "label": "Status-Auswahl", "icon": "bi-tag", "desc": "Eigene Statuswerte (Offen, Erledigt...)", "default_zone": "header"},
     {"key": "use_start_date", "label": "Startdatum", "icon": "bi-calendar-event", "desc": "Beginn / Startzeitpunkt", "default_zone": "body"},
@@ -50,11 +51,11 @@ def seed_default_templates(db_alias: str = "default") -> list[ListTemplate]:
             "content_type": "news",
             "description": "Redaktionelle Beiträge und Meldungen für interne & öffentliche Bereiche.",
             "use_notes": True,
+            "use_subtitle": True,
             "use_status": True,
             "use_image": True,
             "use_url": True,
             "custom_fields_json": [
-                {"key": "teaser", "label": "Teaser", "type": "text", "options": "", "zone": "body", "show_on_card": True},
                 {"key": "kategorie", "label": "Kategorie", "type": "text", "options": "", "zone": "header", "show_on_card": True},
             ],
             "is_system": True,

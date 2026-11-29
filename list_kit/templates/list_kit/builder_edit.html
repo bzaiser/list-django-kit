@@ -549,6 +549,9 @@
     );
 
     function renderRealisticField(fid, idx, isCompactRow) {
+        if (fid === 'use_subtitle') {
+            return '<div class="small fw-medium text-body-secondary w-100">Kurzer Teaser oder Untertitel zur Orientierung</div>';
+        }
         if (fid === 'use_notes' || fid === 'use_rich_notes') {
             const texts = [
                 'Herzliche Einladung zur Eröffnung mit Führung durch die aktuellen Werke und kleinem Umtrunk.',

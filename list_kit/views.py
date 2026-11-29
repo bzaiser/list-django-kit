@@ -242,6 +242,8 @@ def collection_detail_view(request, pk):
     for cf in custom_fields:
         if not isinstance(cf, dict) or not cf.get("key"):
             continue
+        if col.template.use_subtitle and str(cf.get("key")).strip().lower() == "teaser":
+            continue
         raw_opts = cf.get("options") or ""
         opts_list = [o.strip() for o in str(raw_opts).split(",") if o.strip()]
         prepared_custom_fields.append({
@@ -372,6 +374,8 @@ def entry_save_view(request, pk, entry_id=None):
 
     tpl = col.template
     entry.title = title[:255]
+    if tpl.use_subtitle:
+        entry.subtitle = (request.POST.get("subtitle") or "").strip()[:280]
     raw_notes = (request.POST.get("notes") or "").strip()
     entry.notes = sanitize_rich_html(raw_notes) if tpl.use_rich_notes else raw_notes
 
@@ -631,6 +635,7 @@ def entry_duplicate_view(request, pk, entry_id):
     dup = Entry.objects.create(
         collection=col,
         title=f"{src.title[:247]} - Kopie",
+        subtitle=src.subtitle,
         notes=src.notes,
         status=src.status,
         is_completed=False,

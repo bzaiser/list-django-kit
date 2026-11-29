@@ -705,6 +705,39 @@ class ListKitTests(TestCase):
         self.assertContains(get_res, 'id="lk-cover-wrap"')
         self.assertContains(get_res, 'id="lk-cover-full-footer"')
 
+    def test_use_subtitle_palette_field_entry_edit_and_legacy_fallback(self):
+        from list_kit.services import FIELD_DEFS, seed_default_templates
+
+        self.assertIn("use_subtitle", [f["key"] for f in FIELD_DEFS])
+        seed_default_templates()
+        news_tpl = ListTemplate.objects.get(slug="news-aktuelles")
+        self.assertTrue(news_tpl.use_subtitle)
+
+        self.client.force_login(self.staff)
+        res_builder = self.client.get(reverse("list_kit:builder_edit", args=[news_tpl.id]))
+        self.assertContains(res_builder, "Teaser / Untertitel")
+
+        col = Collection.objects.create(title="News-Test", template=news_tpl, owner=self.staff, is_public=True)
+        self.client.post(
+            reverse("list_kit:entry_add", args=[col.id]),
+            {"title": "Frühjahrsausstellung", "subtitle": "Alle Highlights auf einen Blick", "notes": "Text", "visibility": "public"},
+        )
+        entry = col.entries.get(title="Frühjahrsausstellung")
+        self.assertEqual(entry.subtitle, "Alle Highlights auf einen Blick")
+        self.assertEqual(entry.resolved_subtitle, "Alle Highlights auf einen Blick")
+
+        legacy = Entry.objects.create(
+            collection=col,
+            title="Alt-News",
+            visibility="public",
+            custom_data_json={"teaser": "Alter Teaser-Text"},
+        )
+        self.assertEqual(legacy.resolved_subtitle, "Alter Teaser-Text")
+
+        detail_res = self.client.get(reverse("list_kit:collection_detail", args=[col.id]))
+        self.assertContains(detail_res, "Alle Highlights auf einen Blick")
+        self.assertContains(detail_res, 'name="subtitle"')
+
 
 if __name__ == "__main__":
     import unittest

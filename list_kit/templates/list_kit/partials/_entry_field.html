@@ -1,4 +1,6 @@
-{% if field_key == 'use_notes' and entry.notes %}
+{% if field_key == 'use_subtitle' and template.use_subtitle and entry.resolved_subtitle %}
+    <div class="small fw-medium text-body-secondary text-break w-100">{{ entry.resolved_subtitle }}</div>
+{% elif field_key == 'use_notes' and entry.notes %}
     <span class="small text-muted text-break">{{ entry.notes|striptags|truncatechars:140 }}</span>
 {% elif field_key == 'use_rich_notes' and entry.notes %}
     <span class="small text-muted text-break">{{ entry.notes|striptags|truncatechars:140 }}</span>

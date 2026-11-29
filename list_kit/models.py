@@ -20,6 +20,7 @@ class ListTemplate(models.Model):
     content_type = models.CharField(max_length=20, choices=CONTENT_TYPE_CHOICES, default="list")
 
     use_notes = models.BooleanField(default=True)
+    use_subtitle = models.BooleanField(default=False)
     use_rich_notes = models.BooleanField(default=False)
     use_status = models.BooleanField(default=True)
     use_start_date = models.BooleanField(default=False)
@@ -137,6 +138,7 @@ class Entry(models.Model):
 
     collection = models.ForeignKey(Collection, on_delete=models.CASCADE, related_name="entries")
     title = models.CharField(max_length=255)
+    subtitle = models.CharField(max_length=280, blank=True, default="")
     notes = models.TextField(blank=True, default="")
     status = models.CharField(max_length=40, default="open")
     is_completed = models.BooleanField(default=False)
@@ -260,6 +262,15 @@ class Entry(models.Model):
             return None
         done = sum(1 for img in imgs if img.is_checked)
         return {"done": done, "total": len(imgs)}
+
+    @property
+    def resolved_subtitle(self) -> str:
+        """Return Entry.subtitle or fall back to legacy custom_data_json['teaser']."""
+        sub = (self.subtitle or "").strip()
+        if sub:
+            return sub
+        data = self.custom_data_json if isinstance(self.custom_data_json, dict) else {}
+        return str(data.get("teaser") or "").strip()
 
     @property
     def is_external_url(self) -> bool:

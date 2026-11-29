@@ -109,7 +109,7 @@
                         {% if ccfg.wrap and pos == 'middle-left' or ccfg.wrap and pos == 'left' or ccfg.wrap and pos == 'middle-right' or ccfg.wrap and pos == 'right' %}
                         <div class="clearfix">
                             <img src="{{ entry.cover_image.url }}" alt="{{ entry.title }}"
-                                 class="object-fit-cover shadow-sm mb-2 {% if pos == 'middle-right' or pos == 'right' %}float-md-end ms-md-3{% else %}float-md-start me-md-3{% endif %} {% if ccfg.shape == 'circle' %}rounded-circle{% elif ccfg.shape == 'square' %}rounded-0{% else %}rounded-3{% endif %}"
+                                 class="{% if ccfg.fit == 'contain' %}object-fit-contain bg-body-tertiary{% else %}object-fit-cover{% endif %} shadow-sm mb-2 {% if pos == 'middle-right' or pos == 'right' %}float-md-end ms-md-3{% else %}float-md-start me-md-3{% endif %} {% if ccfg.shape == 'circle' %}rounded-circle{% elif ccfg.shape == 'square' %}rounded-0{% else %}rounded-3{% endif %}"
                                  style="width:{% if ccfg.size == 'xs' %}56px{% elif ccfg.size == 'sm' %}84px{% elif ccfg.size == 'lg' %}180px{% elif ccfg.size == 'xl' %}240px{% elif ccfg.size == 'full' %}100%{% else %}128px{% endif %};{% if ccfg.aspect == 'landscape' %}aspect-ratio:16/9;{% elif ccfg.aspect == 'portrait' %}aspect-ratio:3/4;{% elif ccfg.aspect == 'square' or ccfg.shape == 'circle' %}aspect-ratio:1/1;{% endif %}">
                             <div>
                         {% else %}
@@ -194,6 +194,7 @@
                                 {% endif %}
                                 <span class="badge bg-body-secondary text-body border">{{ entry.get_visibility_display }}</span>
                             </div>
+                            {% if template.use_subtitle and entry.resolved_subtitle %}<div class="small fw-medium text-body-secondary mt-1 text-break">{{ entry.resolved_subtitle }}</div>{% endif %}
                             {% if entry.notes %}<p class="small text-muted mb-0 mt-1 text-break">{{ entry.notes|truncatechars:140 }}</p>{% endif %}
                             {% if custom_display %}
                             <div class="d-flex flex-wrap gap-1 mt-1">
@@ -349,6 +350,12 @@
                     <label class="form-label fw-semibold">Titel</label>
                     <input type="text" name="title" class="form-control" required>
                 </div>
+                {% if template.use_subtitle %}
+                <div>
+                    <label class="form-label fw-semibold">Teaser / Untertitel (optional)</label>
+                    <input type="text" name="subtitle" maxlength="280" class="form-control" placeholder="Kurzer Untertitel oder Vorschautext">
+                </div>
+                {% endif %}
                 {% if template.use_rich_notes %}
                 <div class="lk-wysiwyg-wrap">
                     <label class="form-label fw-semibold">Notizen / Text (WYSIWYG)</label>
@@ -463,6 +470,12 @@
                     <label class="form-label fw-semibold">Titel</label>
                     <input type="text" name="title" class="form-control" value="{{ entry.title }}" required>
                 </div>
+                {% if template.use_subtitle %}
+                <div>
+                    <label class="form-label fw-semibold">Teaser / Untertitel (optional)</label>
+                    <input type="text" name="subtitle" maxlength="280" class="form-control" value="{{ entry.resolved_subtitle }}" placeholder="Kurzer Untertitel oder Vorschautext">
+                </div>
+                {% endif %}
                 {% if template.use_rich_notes %}
                 <div class="lk-wysiwyg-wrap">
                     <label class="form-label fw-semibold">Notizen / Text (WYSIWYG)</label>
