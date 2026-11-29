@@ -1125,6 +1125,12 @@ def builder_edit_view(request, pk=None):
         density = request.POST.get("ui_density", "normal")
         if density not in ("normal", "compact"):
             density = "normal"
+        card_padding = request.POST.get("ui_card_padding", "normal")
+        if card_padding not in ("none", "compact", "normal", "spacious"):
+            card_padding = "normal"
+        card_style = request.POST.get("ui_card_style", "card")
+        if card_style not in ("card", "subtle", "flat"):
+            card_style = "card"
 
         genre = (request.POST.get("ui_genre") or "").strip()
         try:
@@ -1180,11 +1186,13 @@ def builder_edit_view(request, pk=None):
         c_shape = request.POST.get("ui_cover_shape", "rounded")
         c_aspect = request.POST.get("ui_cover_aspect", "auto")
         c_size = request.POST.get("ui_cover_size", "md")
+        c_fit = request.POST.get("ui_cover_fit", "cover")
         cover_cfg = {
             "position": c_pos if c_pos in _valid_pos else "middle-left",
             "shape": c_shape if c_shape in ("rounded", "square", "circle") else "rounded",
             "aspect": c_aspect if c_aspect in ("auto", "landscape", "portrait", "square") else "auto",
             "size": c_size if c_size in ("xs", "sm", "md", "lg", "xl", "full") else "md",
+            "fit": c_fit if c_fit in ("cover", "contain") else "cover",
             "wrap": request.POST.get("ui_cover_wrap") == "on",
             "full_footer": request.POST.get("ui_cover_full_footer") == "on",
         }
@@ -1192,6 +1200,8 @@ def builder_edit_view(request, pk=None):
         tpl.ui_style_json = {
             "layout_mode": layout_mode,
             "card_width": card_width,
+            "card_padding": card_padding,
+            "card_style": card_style,
             "cover_image": cover_cfg,
             "density": density,
             "show_creator": request.POST.get("ui_show_creator") == "on",
