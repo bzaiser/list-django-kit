@@ -31,4 +31,5 @@ urlpatterns = [
     path("<uuid:pk>/entries/<int:entry_id>/archive/", views.entry_archive_view, name="entry_archive"),
     path("<uuid:pk>/entries/<int:entry_id>/images/<int:image_id>/toggle/", views.entry_image_toggle_view, name="entry_image_toggle"),
     path("<uuid:pk>/entries/<int:entry_id>/delete/", views.entry_delete_view, name="entry_delete"),
+    path("meine-werke/", views.meine_werke_view, name="meine_werke"),
 ]

@@ -183,6 +183,7 @@
                                 {% endfor %}
                             </div>
                             {% endif %}
+                            {% include "list_kit/partials/_gallery_link_block.html" %}
                         {% else %}
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <strong class="text-break">{{ entry.title }}</strong>
@@ -208,6 +209,7 @@
                             {% if template.use_image %}
                                 {% include "list_kit/partials/_photo_gallery.html" with gallery_suffix="row" %}
                             {% endif %}
+                            {% include "list_kit/partials/_gallery_link_block.html" %}
                         {% endif %}
                         {% if template.use_cover_image and entry.cover_image %}</div></div>{% endif %}
                     </div>
@@ -433,7 +435,8 @@
                 {% if template.use_image %}
                 <div class="border rounded-3 p-3 bg-body-tertiary">
                     <label class="form-label fw-semibold"><i class="bi bi-images me-1"></i>Fotos hochladen (Mehrfachauswahl)</label>
-                    <input type="file" id="lk-images-input" name="images" multiple accept="image/*" class="form-control mb-2">
+                    <input type="file" id="lk-images-input" name="images" multiple accept="image/jpeg,image/png,image/webp" class="form-control mb-2">
+                    <div class="form-text mb-2">JPG, PNG oder WebP, max. 10 MB pro Bild</div>
                     <div id="lk-images-compressing" class="small text-primary d-none mb-2">
                         <span class="spinner-border spinner-border-sm me-1"></span>Optimiere ausgewählte Fotos…
                     </div>
@@ -792,7 +795,16 @@
                 if (!files.length) return;
                 if (compHint) compHint.classList.remove('d-none');
                 try {
+                    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
                     for (const f of files) {
+                        if (!allowed.includes(f.type)) {
+                            alert('Datei „' + f.name + '“ hat ein unerlaubtes Format (' + (f.type || 'unbekannt') + '). Bitte nur JPG, PNG oder WebP.');
+                            continue;
+                        }
+                        if (f.size > 10 * 1024 * 1024) {
+                            alert('Datei „' + f.name + '“ ist zu groß (max. 10 MB).');
+                            continue;
+                        }
                         pendingFiles.push(await compressFile(f));
                         pendingCaps.push('');
                     }

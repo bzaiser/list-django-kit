@@ -12,6 +12,21 @@ def seed_list_demo(count: int = 4):
         return 0
 
     tpl_map = {t.slug: t for t in seed_default_templates()}
+
+    # Öffentliche Bildergalerie (admin-verwaltete Galerie-Collection)
+    if "foto-galerie-tpl" in tpl_map:
+        Collection.objects.get_or_create(
+            slug="oeffentliche-bilder",
+            defaults={
+                "title": "Öffentliche Bilder",
+                "template": tpl_map["foto-galerie-tpl"],
+                "owner": owner,
+                "responsible_user": owner,
+                "is_public": True,
+                "description": "Öffentliche Bildergalerie – Bilder können auf Seiten eingebettet werden.",
+            },
+        )
+
     news_col, _ = Collection.objects.get_or_create(
         slug="news",
         defaults={

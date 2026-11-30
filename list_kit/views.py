@@ -21,8 +21,10 @@ from .services import (
     FIELD_DEFS,
     get_domain_masterdata_choices,
     get_linked_domain_document,
+    get_public_gallery_collections,
     get_site_page_choices,
     notify_staff_submission,
+    resolve_entry_linked_galleries,
     sanitize_rich_html,
     seed_default_templates,
 )
@@ -274,6 +276,7 @@ def collection_detail_view(request, pk):
             else None
         )
 
+    resolve_entry_linked_galleries(active_entries)
     cf_keys = {str(cf.get("key") or "").lower() for cf in prepared_custom_fields}
     can_create_person_from_entry = (
         col.template.content_type == "form_inbox"
@@ -301,6 +304,7 @@ def collection_detail_view(request, pk):
         "custom_fields": prepared_custom_fields,
         "masterdata": masterdata,
         "site_pages": get_site_page_choices(),
+        "gallery_collections": get_public_gallery_collections(),
         "visibility_choices": Entry.VISIBILITY_CHOICES,
     }
     if ui.get("genre"):
@@ -483,6 +487,12 @@ def entry_save_view(request, pk, entry_id=None):
     if tpl.use_image:
         new_captions = request.POST.getlist("new_image_captions")
         for idx, img_file in enumerate(request.FILES.getlist("images")):
+            if img_file.content_type not in _ARTWORK_ALLOWED_TYPES:
+                messages.warning(request, f"Bild „{img_file.name}“ übersprungen: Nur JPG, PNG oder WebP erlaubt.")
+                continue
+            if img_file.size > _ARTWORK_MAX_BYTES:
+                messages.warning(request, f"Bild „{img_file.name}“ übersprungen: Maximal 10 MB erlaubt.")
+                continue
             cap = (new_captions[idx] if idx < len(new_captions) else "").strip()[:200]
             EntryImage.objects.create(entry=entry, image=img_file, caption=cap)
 
@@ -1087,7 +1097,7 @@ def builder_edit_view(request, pk=None):
         cf_sections = request.POST.getlist("cf_section")
         allowed_cf_types = (
             "text", "email", "textarea", "markdown", "wysiwyg", "number", "currency", "date", "url", "page_link",
-            "image", "select", "radio", "multiselect", "checkbox", "rating", "color",
+            "gallery_link", "image", "select", "radio", "multiselect", "checkbox", "rating", "color",
         )
         custom_fields = []
         for idx, lbl in enumerate(cf_labels):
@@ -1429,3 +1439,118 @@ def entry_press_pdf_view(request, pk, entry_id):
         {"collection": col, "entry": entry, "org_name": org_name, "contact_email": contact_email},
         f"pressemitteilung-{entry.id}.pdf",
     )
+
+
+# ---------------------------------------------------------------------------
+# Meine Werke – persönliche Kunstwerk-Galerie für eingeloggte Mitglieder
+# ---------------------------------------------------------------------------
+
+_ARTWORK_ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp"}
+_ARTWORK_MAX_BYTES = 10 * 1024 * 1024  # 10 MB
+
+
+def _get_or_create_meine_werke_collection(user):
+    """Return (collection, created) for the user's personal artwork collection."""
+    seed_default_templates()
+    try:
+        tpl = ListTemplate.objects.get(slug="meine-werke-tpl")
+    except ListTemplate.DoesNotExist:
+        from .services import seed_default_templates as _seed
+        _seed()
+        tpl = ListTemplate.objects.get(slug="meine-werke-tpl")
+
+    slug = f"meine-werke-{user.id}"
+    col, created = Collection.objects.get_or_create(
+        slug=slug,
+        defaults={
+            "title": f"Meine Werke – {user.get_full_name() or user.username}",
+            "template": tpl,
+            "owner": user,
+            "responsible_user": user,
+            "is_public": False,  # Collection selbst bleibt intern; Sichtbarkeit per Entry.visibility
+        },
+    )
+    return col, created
+
+
+@login_required
+def meine_werke_view(request):
+    col, _ = _get_or_create_meine_werke_collection(request.user)
+    template = col.template
+    vis_filter = request.GET.get("vis", "")
+    errors = []
+
+    if request.method == "POST":
+        action = request.POST.get("action", "add")
+
+        if action == "delete":
+            entry_id = request.POST.get("entry_id")
+            entry = get_object_or_404(Entry, pk=entry_id, collection=col)
+            entry.delete()
+            messages.success(request, "Werk gelöscht.")
+            return redirect(request.path)
+
+        if action in ("add", "edit"):
+            entry_id = request.POST.get("entry_id")
+            entry = None
+            if entry_id:
+                entry = get_object_or_404(Entry, pk=entry_id, collection=col)
+
+            title = (request.POST.get("title") or "").strip()
+            if not title:
+                errors.append("Titel ist erforderlich.")
+            notes = sanitize_rich_html(request.POST.get("notes", ""))
+            subtitle = (request.POST.get("subtitle") or "").strip()[:280]
+            visibility = request.POST.get("visibility", "internal")
+            if visibility not in {"public", "internal", "draft"}:
+                visibility = "internal"
+
+            # Cover image
+            cover_file = request.FILES.get("cover_image")
+            if cover_file:
+                if cover_file.content_type not in _ARTWORK_ALLOWED_TYPES:
+                    errors.append(f"Titelbild: Nur JPG, PNG oder WebP erlaubt (war: {cover_file.content_type}).")
+                    cover_file = None
+                elif cover_file.size > _ARTWORK_MAX_BYTES:
+                    errors.append(f"Titelbild zu groß (max. 10 MB).")
+                    cover_file = None
+
+            # Additional images
+            images_ok = []
+            for img_file in request.FILES.getlist("images"):
+                if img_file.content_type not in _ARTWORK_ALLOWED_TYPES:
+                    errors.append(f"Bild „{img_file.name}“: Nur JPG, PNG oder WebP erlaubt.")
+                    continue
+                if img_file.size > _ARTWORK_MAX_BYTES:
+                    errors.append(f"Bild „{img_file.name}“ zu groß (max. 10 MB).")
+                    continue
+                images_ok.append(img_file)
+
+            if not errors:
+                if entry is None:
+                    entry = Entry(collection=col, created_by=request.user)
+                entry.title = title
+                entry.subtitle = subtitle
+                entry.notes = notes
+                entry.visibility = visibility
+                if cover_file:
+                    entry.cover_image = cover_file
+                entry.save()
+                for img_file in images_ok:
+                    EntryImage.objects.create(entry=entry, image=img_file, caption="")
+                messages.success(request, "Werk gespeichert.")
+                return redirect(request.path)
+
+    qs = col.entries.prefetch_related("images").order_by("position", "-created_at")
+    if vis_filter in {"public", "internal", "draft"}:
+        qs = qs.filter(visibility=vis_filter)
+
+    visibility_choices = Entry.VISIBILITY_CHOICES
+    return render(request, "list_kit/meine_werke.html", {
+        "collection": col,
+        "template": template,
+        "entries": list(qs),
+        "vis_filter": vis_filter,
+        "visibility_choices": visibility_choices,
+        "errors": errors,
+    })

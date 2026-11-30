@@ -1,0 +1,92 @@
+{# Shared form fields for Meine Werke add/edit modal #}
+{% load i18n %}
+<div>
+    <label class="form-label fw-semibold">Werktitel <span class="text-danger">*</span></label>
+    <input type="text" name="title" class="form-control" required value="{{ entry.title|default:'' }}">
+</div>
+<div>
+    <label class="form-label fw-semibold">Untertitel / Technik (optional)</label>
+    <input type="text" name="subtitle" maxlength="280" class="form-control" placeholder="z. B. Acryl auf Leinwand, 60×80 cm" value="{{ entry.resolved_subtitle|default:'' }}">
+</div>
+<div class="lk-wysiwyg-wrap">
+    <label class="form-label fw-semibold">Beschreibung</label>
+    <div class="btn-toolbar gap-1 mb-1 lk-wysiwyg-tb" role="toolbar">
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-cmd="bold" title="Fett"><strong>B</strong></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-cmd="italic" title="Kursiv"><em>I</em></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-cmd="insertUnorderedList" title="Liste"><i class="bi bi-list-ul"></i></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-cmd="createLink" title="Link"><i class="bi bi-link-45deg"></i></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-cmd="removeFormat" title="Formatierung entfernen"><i class="bi bi-eraser"></i></button>
+    </div>
+    <div contenteditable="true" class="form-control form-control-sm bg-body lk-wysiwyg-ed" style="min-height: 120px; max-height: 240px; overflow-y: auto;">{% if entry %}{{ entry.notes|safe }}{% endif %}</div>
+    <textarea name="notes" class="d-none lk-wysiwyg-input">{% if entry %}{{ entry.notes }}{% endif %}</textarea>
+</div>
+<div>
+    <div class="ds-risk-public">
+        <label class="form-label fw-semibold small mb-1">
+            <i class="bi bi-globe2 me-1 text-warning-emphasis"></i>Sichtbarkeit
+            <span class="badge text-bg-warning ms-1">Öffentlich auf Personenseite sichtbar</span>
+        </label>
+        <select name="visibility" class="form-select">
+            {% for vk, vl in visibility_choices %}
+            <option value="{{ vk }}" {% if entry and entry.visibility == vk %}selected{% elif not entry and vk == 'internal' %}selected{% endif %}>{{ vl }}</option>
+            {% endfor %}
+        </select>
+    </div>
+</div>
+<div class="border rounded-3 p-3 bg-body-tertiary">
+    <label class="form-label fw-semibold"><i class="bi bi-image me-1"></i>Titelbild (Hauptbild)</label>
+    {% if entry and entry.cover_image %}
+    <div class="mb-2"><img src="{{ entry.cover_image.url }}" class="rounded-2 object-fit-cover" style="max-height:120px;" alt=""></div>
+    {% endif %}
+    <input type="file" name="cover_image" accept="image/jpeg,image/png,image/webp" class="form-control form-control-sm"
+           data-mw-validate-size="10485760" data-mw-validate-types="image/jpeg,image/png,image/webp">
+    <div class="form-text">JPG, PNG oder WebP, max. 10 MB</div>
+</div>
+<div class="border rounded-3 p-3 bg-body-tertiary">
+    <label class="form-label fw-semibold"><i class="bi bi-images me-1"></i>Weitere Bilder (Mehrfachauswahl)</label>
+    {% if entry and entry.images.all %}
+    <div class="d-flex flex-wrap gap-1 mb-2">
+        {% for img in entry.images.all %}
+        <img src="{{ img.image.url }}" class="rounded-2 object-fit-cover" style="width:56px;height:56px;" alt="">
+        {% endfor %}
+    </div>
+    {% endif %}
+    <input type="file" name="images" multiple accept="image/jpeg,image/png,image/webp" class="form-control form-control-sm"
+           data-mw-validate-size="10485760" data-mw-validate-types="image/jpeg,image/png,image/webp">
+    <div class="form-text">JPG, PNG oder WebP, max. 10 MB pro Bild</div>
+</div>
+
+<script>
+(function () {
+    'use strict';
+    function validateImageInputs(form) {
+        var inputs = form.querySelectorAll('[data-mw-validate-size]');
+        for (var i = 0; i < inputs.length; i++) {
+            var inp = inputs[i];
+            var maxSize = parseInt(inp.dataset.mwValidateSize || '10485760', 10);
+            var allowedTypes = (inp.dataset.mwValidateTypes || '').split(',').map(function(t){ return t.trim(); });
+            for (var j = 0; j < inp.files.length; j++) {
+                var f = inp.files[j];
+                if (allowedTypes.length && !allowedTypes.includes(f.type)) {
+                    alert('Datei „' + f.name + '" hat ein unerlaubtes Format (' + f.type + '). Bitte nur JPG, PNG oder WebP.');
+                    return false;
+                }
+                if (f.size > maxSize) {
+                    alert('Datei „' + f.name + '" ist zu groß (max. 10 MB).');
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('form[enctype]').forEach(function (form) {
+            form.addEventListener('submit', function (e) {
+                if (!validateImageInputs(form)) {
+                    e.preventDefault();
+                }
+            });
+        });
+    });
+})();
+</script>

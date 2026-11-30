@@ -1,0 +1,21 @@
+{% if entry.linked_galleries %}
+{% for lg in entry.linked_galleries %}
+<div class="mt-2 pt-2 border-top">
+    <div class="d-flex justify-content-between align-items-center mb-1">
+        <span class="small fw-semibold text-muted"><i class="bi bi-images me-1"></i>{{ lg.label }}: {{ lg.collection.title }}</span>
+        <a href="{% url 'list_kit:collection_detail' lg.collection.id %}" class="small text-decoration-none">Alle ansehen <i class="bi bi-arrow-right"></i></a>
+    </div>
+    {% if lg.photos %}
+    <div class="d-flex flex-wrap gap-1">
+        {% for p in lg.photos %}
+        <a href="{{ p.url }}" target="_blank" rel="noopener" title="{{ p.caption }}">
+            <img src="{{ p.url }}" alt="{{ p.caption }}" class="rounded-2 object-fit-cover shadow-sm" style="width:64px;height:64px;">
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="small text-muted">Noch keine öffentlichen Fotos in dieser Galerie.</div>
+    {% endif %}
+</div>
+{% endfor %}
+{% endif %}

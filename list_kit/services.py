@@ -193,6 +193,37 @@ def seed_default_templates(db_alias: str = "default") -> list[ListTemplate]:
             "is_system": True,
         },
         {
+            "slug": "meine-werke-tpl",
+            "name": "Meine Werke (Kunstwerk-Galerie)",
+            "icon": "bi-palette",
+            "content_type": "list",
+            "description": "Persönliche Kunstwerk-Galerie für Mitglieder. Jeder Eintrag = ein Werk mit Bild und Beschreibung.",
+            "use_notes": False,
+            "use_rich_notes": True,
+            "use_cover_image": True,
+            "use_image": True,
+            "use_subtitle": True,
+            "use_status": False,
+            "use_position": True,
+            "ui_style_json": {"layout_mode": "cards", "card_width": "1/3", "density": "normal"},
+            "is_system": True,
+        },
+        {
+            "slug": "foto-galerie-tpl",
+            "name": "Öffentliche Bildergalerie",
+            "icon": "bi-images",
+            "content_type": "list",
+            "description": "Öffentliche Galerie-Collection für Bilder, die auf der Website eingebettet werden können.",
+            "use_notes": True,
+            "use_cover_image": True,
+            "use_image": True,
+            "use_subtitle": True,
+            "use_status": False,
+            "use_position": True,
+            "ui_style_json": {"layout_mode": "cards", "card_width": "1/3", "density": "normal"},
+            "is_system": True,
+        },
+        {
             "slug": "protokoll",
             "name": "Sitzungsprotokoll & Beschlüsse",
             "icon": "bi-journal-check",
@@ -549,6 +580,57 @@ def get_gallery_photos(collection_slug: str | None = None, limit: int = 60) -> l
             "has_custom_caption": bool((img.caption or "").strip()),
         })
     return photos
+
+
+def get_public_gallery_collections() -> list:
+    """Return public non-form Collections for gallery_link selection."""
+    from .models import Collection
+
+    return list(
+        Collection.objects.filter(is_public=True)
+        .exclude(template__content_type="form_inbox")
+        .order_by("title")
+    )
+
+
+def resolve_entry_linked_galleries(entries, limit: int = 6) -> None:
+    """Attach `linked_galleries` list to each entry that has a gallery_link custom field."""
+    from .models import Collection
+
+    slugs = set()
+    entry_fields_map = {}
+    for entry in entries:
+        tpl = getattr(getattr(entry, "collection", None), "template", None)
+        cfs = (getattr(tpl, "custom_fields_json", None) or []) if tpl else []
+        cdata = entry.custom_data_json if isinstance(entry.custom_data_json, dict) else {}
+        matched = []
+        for cf in cfs:
+            if isinstance(cf, dict) and cf.get("type") == "gallery_link" and cf.get("key"):
+                slug = str(cdata.get(cf["key"]) or "").strip()
+                if slug:
+                    slugs.add(slug)
+                    matched.append((cf.get("label") or cf["key"], slug))
+        entry_fields_map[entry.id] = matched
+
+    col_map = {}
+    photos_cache = {}
+    if slugs:
+        for col in Collection.objects.filter(slug__in=slugs, is_public=True):
+            col_map[col.slug] = col
+            photos_cache[col.slug] = get_gallery_photos(col.slug, limit=limit)
+
+    for entry in entries:
+        galleries = []
+        for label, slug in entry_fields_map.get(entry.id, []):
+            col = col_map.get(slug)
+            if col:
+                galleries.append({
+                    "label": label,
+                    "slug": slug,
+                    "collection": col,
+                    "photos": photos_cache.get(slug, []),
+                })
+        entry.linked_galleries = galleries
 
 
 def notify_staff_submission(collection, entry) -> None:

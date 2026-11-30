@@ -738,6 +738,60 @@ class ListKitTests(TestCase):
         self.assertContains(detail_res, "Alle Highlights auf einen Blick")
         self.assertContains(detail_res, 'name="subtitle"')
 
+    def test_meine_werke_and_gallery_link(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from list_kit.seeders import seed_list_demo
+        from list_kit.services import resolve_entry_linked_galleries
+
+        self.client.force_login(self.user)
+        # 1. GET creates collection
+        res = self.client.get(reverse("list_kit:meine_werke"))
+        self.assertEqual(res.status_code, 200)
+        col = Collection.objects.get(slug=f"meine-werke-{self.user.id}")
+        self.assertEqual(col.template.slug, "meine-werke-tpl")
+
+        # 2. POST valid PNG
+        png = SimpleUploadedFile("bild.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 32, content_type="image/png")
+        res = self.client.post(
+            reverse("list_kit:meine_werke"),
+            {"action": "add", "title": "Sonnenuntergang", "subtitle": "Acryl", "notes": "<p>Text</p>", "visibility": "public", "cover_image": png},
+        )
+        self.assertEqual(res.status_code, 302)
+        self.assertTrue(Entry.objects.filter(collection=col, title="Sonnenuntergang", visibility="public").exists())
+
+        # 3. POST invalid file type is rejected
+        bad = SimpleUploadedFile("virus.txt", b"hello", content_type="text/plain")
+        res = self.client.post(
+            reverse("list_kit:meine_werke"),
+            {"action": "add", "title": "Ungültig", "visibility": "internal", "cover_image": bad},
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(Entry.objects.filter(collection=col, title="Ungültig").exists())
+
+        # 4. Filter by visibility
+        Entry.objects.create(collection=col, title="Internes Werk", visibility="internal", created_by=self.user)
+        r_pub = self.client.get(reverse("list_kit:meine_werke") + "?vis=public")
+        self.assertContains(r_pub, "Sonnenuntergang")
+        self.assertNotContains(r_pub, "Internes Werk")
+
+        # 5. Seeder creates oeffentliche-bilder + gallery_link resolves
+        seed_list_demo(count=1)
+        gal_col = Collection.objects.get(slug="oeffentliche-bilder")
+        self.assertTrue(gal_col.is_public)
+        gal_entry = Entry.objects.create(collection=gal_col, title="Vernissage", visibility="public", created_by=self.user)
+        from list_kit.models import EntryImage
+        EntryImage.objects.create(entry=gal_entry, image=SimpleUploadedFile("v.png", b"\x89PNG\r\n\x1a\n", content_type="image/png"), caption="Foto 1")
+
+        tpl = ListTemplate.objects.create(
+            name="Mit Galerie",
+            custom_fields_json=[{"key": "galerie", "label": "Galerie", "type": "gallery_link", "zone": "body", "show_on_card": True}],
+        )
+        host_col = Collection.objects.create(title="Berichte", template=tpl, owner=self.user, is_public=True)
+        host_entry = Entry.objects.create(collection=host_col, title="Ausstellungsbericht", visibility="public", custom_data_json={"galerie": "oeffentliche-bilder"})
+        resolve_entry_linked_galleries([host_entry])
+        self.assertEqual(len(host_entry.linked_galleries), 1)
+        self.assertEqual(len(host_entry.linked_galleries[0]["photos"]), 1)
+
 
 if __name__ == "__main__":
     import unittest

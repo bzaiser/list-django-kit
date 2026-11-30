@@ -68,6 +68,13 @@
             <input type="text" name="custom_{{ cf.key }}" class="form-control form-control-sm" value="{{ cf.value|default:'' }}" placeholder="/seite/... oder https://...">
         </div>
     </div>
+    {% elif cf.type == 'gallery_link' %}
+    <select name="custom_{{ cf.key }}" class="form-select">
+        <option value="">— Keine Galerie —</option>
+        {% for gc in gallery_collections %}
+        <option value="{{ gc.slug }}" {% if cf.value == gc.slug %}selected{% endif %}>{{ gc.title }}</option>
+        {% endfor %}
+    </select>
     {% elif cf.type == 'rating' %}
     <select name="custom_{{ cf.key }}" class="form-select">
         <option value="">— Keine —</option>
