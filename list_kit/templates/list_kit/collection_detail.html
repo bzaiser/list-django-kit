@@ -569,7 +569,7 @@
                     <div class="d-flex flex-column gap-2">
                         {% for img in existing_imgs %}
                         <div class="d-flex align-items-center gap-2 border rounded-2 p-2 bg-body">
-                            <img src="{{ img.image.url }}" alt="{{ img.caption }}" class="rounded-2 object-fit-cover flex-shrink-0" style="width: 52px; height: 40px;">
+                            <img src="{{ img.resolved_url }}" alt="{{ img.caption }}" class="rounded-2 object-fit-cover flex-shrink-0" style="width: 52px; height: 40px;">
                             <input type="text" name="existing_image_caption_{{ img.id }}" value="{{ img.caption }}" placeholder="Bildunterschrift" class="form-control form-control-sm">
                             <div class="form-check flex-shrink-0 mb-0">
                                 <input type="checkbox" name="delete_image_ids" value="{{ img.id }}" id="delImg-{{ entry.id }}-{{ img.id }}" class="form-check-input">

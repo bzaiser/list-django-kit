@@ -327,6 +327,21 @@ class EntryImage(models.Model):
     class Meta:
         ordering = ["id"]
 
+    @property
+    def resolved_url(self) -> str:
+        if self.media_asset_id:
+            try:
+                if self.media_asset and self.media_asset.url:
+                    return self.media_asset.url
+            except Exception:
+                pass
+        if self.image:
+            try:
+                return self.image.url
+            except Exception:
+                pass
+        return ""
+
     def __str__(self):
         return f"Foto für {self.entry.title}"
 

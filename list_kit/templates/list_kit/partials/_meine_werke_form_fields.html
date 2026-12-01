@@ -47,7 +47,7 @@
     {% if entry and entry.images.all %}
     <div class="d-flex flex-wrap gap-1 mb-2">
         {% for img in entry.images.all %}
-        <img src="{{ img.image.url }}" class="rounded-2 object-fit-cover" style="width:56px;height:56px;" alt="">
+        <img src="{{ img.resolved_url }}" class="rounded-2 object-fit-cover" style="width:56px;height:56px;" alt="">
         {% endfor %}
     </div>
     {% endif %}

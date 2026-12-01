@@ -4,10 +4,10 @@
 {% block title %}{% if entry %}{{ entry.title }} – Editor{% else %}Neuer Beitrag – {{ collection.title }}{% endif %}{% endblock %}
 
 {% block content %}
-<div class="ds-cte-shell ds-cte-inspector-collapsed" data-cte-shell="1">
+<div class="ds-cte-shell" data-cte-shell="1" id="lkEntryCteShell">
     <script type="application/json" data-cte-initial-asset>{{ initial_asset_json|safe }}</script>
 
-    {% include "design_studio/components/cte_toolbar.html" with back_url=back_url back_label=collection.title status_target="#cteEntryVisibility" is_published=is_published pub_val="public" draft_val="draft" pub_label="Veröffentlicht" draft_label="Entwurf" show_card_sizes=True live_url=live_url %}
+    {% include "design_studio/components/cte_toolbar.html" with back_url=back_url back_label=back_label|default:collection.title status_target="#cteEntryVisibility" is_published=is_published pub_val="public" draft_val="draft" pub_label="Veröffentlicht" draft_label="Entwurf" show_card_sizes=True live_url=live_url %}
 
     <form method="post" action="{{ save_url }}" enctype="multipart/form-data" data-cte-form="1" class="ds-cte-workspace">
         {% csrf_token %}
@@ -87,6 +87,51 @@
                                 {% endif %}
                             </div>
                             {% endif %}
+
+                            {# Inline Multi-Image Gallery (Weitere Bilder) #}
+                            {% if template.use_image %}
+                            <div class="border-top pt-2 mt-1" id="cteEntryGalleryWrap">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                    <span class="small fw-semibold text-muted"><i class="bi bi-images me-1 text-primary"></i>{% trans "Weitere Bilder / Galerie" %}</span>
+                                    <div class="d-flex flex-wrap gap-1 ds-cte-edit-only">
+                                        <label class="btn btn-xs btn-sm btn-outline-primary rounded-pill py-0 px-2 mb-0" style="cursor: pointer;">
+                                            <i class="bi bi-cloud-arrow-up me-1"></i>{% trans "Hochladen" %}
+                                            <input type="file" name="images" id="cteGalFileInput" multiple accept="image/jpeg,image/png,image/webp" class="d-none">
+                                        </label>
+                                        <button type="button"
+                                                class="btn btn-xs btn-sm btn-outline-secondary rounded-pill py-0 px-2"
+                                                id="cteGalMediaBtn"
+                                                data-ds-media-picker="1"
+                                                data-category="gallery"
+                                                data-orientation="landscape">
+                                            <i class="bi bi-grid me-1"></i>{% trans "Mediathek" %}
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="row g-2" id="cteGalGrid">
+                                    {% if entry %}
+                                    {% for gi in entry.images.all %}
+                                    {% if gi.resolved_url %}
+                                    <div class="col-4 col-sm-3 cte-gal-existing" data-gal-id="{{ gi.id }}">
+                                        <div class="border rounded-3 overflow-hidden bg-body-tertiary position-relative">
+                                            <img src="{{ gi.resolved_url }}" alt="{{ gi.caption }}" class="w-100 object-fit-cover" style="height: 82px;">
+                                            <div class="p-1 ds-cte-edit-only">
+                                                <input type="text" name="existing_image_caption_{{ gi.id }}" value="{{ gi.caption }}" placeholder="Bildtext…" class="form-control form-control-sm border-0 bg-transparent p-0" style="font-size: 0.72rem;">
+                                            </div>
+                                            <label class="position-absolute top-0 end-0 m-1 badge text-bg-danger ds-cte-edit-only" style="cursor: pointer;" title="Zum Löschen markieren">
+                                                <input type="checkbox" name="delete_image_ids" value="{{ gi.id }}" class="form-check-input me-1" style="transform: scale(0.8);">
+                                                <i class="bi bi-trash3"></i>
+                                            </label>
+                                        </div>
+                                    </div>
+                                    {% endif %}
+                                    {% endfor %}
+                                    {% endif %}
+                                </div>
+                                <div id="cteGalPending" class="d-flex flex-wrap gap-2 mt-2"></div>
+                                <div id="cteGalAssetInputs"></div>
+                            </div>
+                            {% endif %}
                         </div>
 
                         {# Card Footer: Date + Click-to-Edit Link Label #}
@@ -108,6 +153,51 @@
                             </div>
                             {% else %}
                             <span class="btn btn-sm btn-outline-primary rounded-pill px-3 disabled opacity-75">Details ansehen &rarr;</span>
+                            {% endif %}
+
+                            {# Inline Multi-Image Gallery (Weitere Bilder) #}
+                            {% if template.use_image %}
+                            <div class="border-top pt-2 mt-1" id="cteEntryGalleryWrap">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                    <span class="small fw-semibold text-muted"><i class="bi bi-images me-1 text-primary"></i>{% trans "Weitere Bilder / Galerie" %}</span>
+                                    <div class="d-flex flex-wrap gap-1 ds-cte-edit-only">
+                                        <label class="btn btn-xs btn-sm btn-outline-primary rounded-pill py-0 px-2 mb-0" style="cursor: pointer;">
+                                            <i class="bi bi-cloud-arrow-up me-1"></i>{% trans "Hochladen" %}
+                                            <input type="file" name="images" id="cteGalFileInput" multiple accept="image/jpeg,image/png,image/webp" class="d-none">
+                                        </label>
+                                        <button type="button"
+                                                class="btn btn-xs btn-sm btn-outline-secondary rounded-pill py-0 px-2"
+                                                id="cteGalMediaBtn"
+                                                data-ds-media-picker="1"
+                                                data-category="gallery"
+                                                data-orientation="landscape">
+                                            <i class="bi bi-grid me-1"></i>{% trans "Mediathek" %}
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="row g-2" id="cteGalGrid">
+                                    {% if entry %}
+                                    {% for gi in entry.images.all %}
+                                    {% if gi.resolved_url %}
+                                    <div class="col-4 col-sm-3 cte-gal-existing" data-gal-id="{{ gi.id }}">
+                                        <div class="border rounded-3 overflow-hidden bg-body-tertiary position-relative">
+                                            <img src="{{ gi.resolved_url }}" alt="{{ gi.caption }}" class="w-100 object-fit-cover" style="height: 82px;">
+                                            <div class="p-1 ds-cte-edit-only">
+                                                <input type="text" name="existing_image_caption_{{ gi.id }}" value="{{ gi.caption }}" placeholder="Bildtext…" class="form-control form-control-sm border-0 bg-transparent p-0" style="font-size: 0.72rem;">
+                                            </div>
+                                            <label class="position-absolute top-0 end-0 m-1 badge text-bg-danger ds-cte-edit-only" style="cursor: pointer;" title="Zum Löschen markieren">
+                                                <input type="checkbox" name="delete_image_ids" value="{{ gi.id }}" class="form-check-input me-1" style="transform: scale(0.8);">
+                                                <i class="bi bi-trash3"></i>
+                                            </label>
+                                        </div>
+                                    </div>
+                                    {% endif %}
+                                    {% endfor %}
+                                    {% endif %}
+                                </div>
+                                <div id="cteGalPending" class="d-flex flex-wrap gap-2 mt-2"></div>
+                                <div id="cteGalAssetInputs"></div>
+                            </div>
                             {% endif %}
                         </div>
                     </article>
@@ -226,6 +316,13 @@
                 </div>
                 {% endif %}
 
+                {% if template.use_position %}
+                <div>
+                    <label class="form-label fw-semibold mb-1">{% trans "Reihenfolge / Position" %}</label>
+                    <input type="number" min="0" name="position" class="form-control form-control-sm" value="{{ entry.position|default:0 }}">
+                </div>
+                {% endif %}
+
                 {% if template.custom_fields_json %}
                 <div class="border-top pt-2 d-flex flex-column gap-2">
                     <div class="fw-semibold text-muted">{% trans "Zusatzfelder" %}</div>
@@ -236,4 +333,85 @@
         </aside>
     </form>
 </div>
+{% if template.use_image %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var shell = document.getElementById('lkEntryCteShell');
+    var fileInp = document.getElementById('cteGalFileInput');
+    var mediaBtn = document.getElementById('cteGalMediaBtn');
+    var pendingEl = document.getElementById('cteGalPending');
+    var assetInputsEl = document.getElementById('cteGalAssetInputs');
+    var gridEl = document.getElementById('cteGalGrid');
+    var modalEl = document.getElementById('dsMediaPickerModal');
+
+    function addPreviewThumb(src, label) {
+        if (!pendingEl) return;
+        var wrap = document.createElement('div');
+        wrap.className = 'border rounded-3 overflow-hidden bg-body-tertiary position-relative';
+        wrap.style.width = '82px';
+        wrap.innerHTML = '<img src="' + src + '" class="w-100 object-fit-cover" style="height:64px;" alt="">' +
+            '<div class="px-1 text-truncate text-primary fw-semibold" style="font-size:0.65rem;">Neu: ' + (label || 'Bild') + '</div>';
+        pendingEl.appendChild(wrap);
+    }
+
+    if (fileInp) {
+        fileInp.addEventListener('change', function () {
+            Array.from(fileInp.files || []).forEach(function (f) {
+                var r = new FileReader();
+                r.onload = function (ev) { addPreviewThumb(ev.target.result, f.name); };
+                r.readAsDataURL(f);
+            });
+            if (shell && window.DSClickToEdit) {
+                var saveDot = shell.querySelector('[data-cte-dirty-dot]');
+                if (saveDot) saveDot.classList.remove('d-none');
+            }
+        });
+    }
+
+    if (modalEl && mediaBtn) {
+        modalEl.addEventListener('ds:media-selected', function (ev) {
+            if (!ev.detail || ev.detail.trigger !== mediaBtn) return;
+            var asset = ev.detail.asset;
+            if (!asset || !assetInputsEl) return;
+            var hid = document.createElement('input');
+            hid.type = 'hidden';
+            hid.name = 'add_gallery_media_asset_ids';
+            hid.value = asset.id;
+            assetInputsEl.appendChild(hid);
+            addPreviewThumb(asset.thumb_url || asset.url, asset.title || 'Mediathek');
+        });
+    }
+
+    if (shell) {
+        shell.addEventListener('ds:cte-saved', function (ev) {
+            if (pendingEl) pendingEl.innerHTML = '';
+            if (assetInputsEl) assetInputsEl.innerHTML = '';
+            if (fileInp) fileInp.value = '';
+            var imgs = ev.detail && ev.detail.images;
+            if (Array.isArray(imgs) && gridEl) {
+                gridEl.innerHTML = '';
+                imgs.forEach(function (gi) {
+                    var col = document.createElement('div');
+                    col.className = 'col-4 col-sm-3 cte-gal-existing';
+                    col.dataset.galId = gi.id;
+                    col.innerHTML =
+                        '<div class="border rounded-3 overflow-hidden bg-body-tertiary position-relative">' +
+                            '<img src="' + gi.url + '" alt="" class="w-100 object-fit-cover" style="height:82px;">' +
+                            '<div class="p-1 ds-cte-edit-only">' +
+                                '<input type="text" name="existing_image_caption_' + gi.id + '" class="form-control form-control-sm border-0 bg-transparent p-0" style="font-size:0.72rem;" placeholder="Bildtext…">' +
+                            '</div>' +
+                            '<label class="position-absolute top-0 end-0 m-1 badge text-bg-danger ds-cte-edit-only" style="cursor:pointer;" title="Zum Löschen markieren">' +
+                                '<input type="checkbox" name="delete_image_ids" value="' + gi.id + '" class="form-check-input me-1" style="transform:scale(0.8);">' +
+                                '<i class="bi bi-trash3"></i>' +
+                            '</label>' +
+                        '</div>';
+                    col.querySelector('input[type="text"]').value = gi.caption || '';
+                    gridEl.appendChild(col);
+                });
+            }
+        });
+    }
+});
+</script>
+{% endif %}
 {% endblock %}

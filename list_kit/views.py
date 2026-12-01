@@ -510,6 +510,10 @@ def entry_save_view(request, pk, entry_id=None):
         else:
             custom_data[key] = (request.POST.get(form_key) or "").strip()
     entry.custom_data_json = custom_data
+    if tpl.use_position and "position" in request.POST:
+        raw_pos = (request.POST.get("position") or "").strip()
+        if raw_pos.isdigit():
+            entry.position = int(raw_pos)
     entry.save()
 
     if tpl.use_image:
@@ -522,7 +526,34 @@ def entry_save_view(request, pk, entry_id=None):
                 messages.warning(request, f"Bild „{img_file.name}“ übersprungen: Maximal 10 MB erlaubt.")
                 continue
             cap = (new_captions[idx] if idx < len(new_captions) else "").strip()[:200]
-            EntryImage.objects.create(entry=entry, image=img_file, caption=cap)
+            ma = None
+            try:
+                from design_studio.media_pipeline import process_and_store_media
+                ma = process_and_store_media(
+                    img_file,
+                    category="gallery",
+                    orientation="landscape",
+                    title=cap or entry.title,
+                    alt_text=cap or entry.title,
+                    user=request.user,
+                )
+            except Exception:
+                ma = None
+            if ma:
+                EntryImage.objects.create(entry=entry, media_asset=ma, caption=cap)
+            else:
+                EntryImage.objects.create(entry=entry, image=img_file, caption=cap)
+
+        for raw_gid in request.POST.getlist("add_gallery_media_asset_ids"):
+            gid = (raw_gid or "").strip()
+            if gid:
+                try:
+                    from design_studio.models import MediaAsset
+                    g_asset = MediaAsset.objects.filter(pk=gid).first()
+                    if g_asset:
+                        EntryImage.objects.create(entry=entry, media_asset=g_asset, caption=g_asset.title[:200])
+                except Exception:
+                    pass
 
         delete_ids = [int(i) for i in request.POST.getlist("delete_image_ids") if str(i).isdigit()]
         if delete_ids:
@@ -557,11 +588,17 @@ def entry_save_view(request, pk, entry_id=None):
 
     if is_ajax:
         from django.urls import reverse
+        gal_items = []
+        for gi in entry.images.select_related("media_asset").all():
+            gurl = gi.resolved_url
+            if gurl:
+                gal_items.append({"id": gi.id, "url": gurl, "caption": gi.caption})
         return JsonResponse({
             "ok": True,
             "pk": entry.id,
             "edit_url": reverse("list_kit:entry_editor_edit", args=[col.id, entry.id]),
             "save_url": reverse("list_kit:entry_edit", args=[col.id, entry.id]),
+            "images": gal_items,
             "message": "Eintrag gespeichert.",
         })
     messages.success(request, "Eintrag gespeichert.")
@@ -578,7 +615,7 @@ def entry_editor_view(request, pk, entry_id=None):
         return HttpResponseForbidden()
 
     tpl = col.template
-    entry = get_object_or_404(Entry.objects.select_related("cover_media_asset"), pk=entry_id, collection=col) if entry_id else None
+    entry = get_object_or_404(Entry.objects.select_related("cover_media_asset").prefetch_related("images__media_asset"), pk=entry_id, collection=col) if entry_id else None
     masterdata = get_domain_masterdata_choices(tpl.content_type, public_only=col.is_public)
     statuses = tpl.get_effective_statuses()
 
@@ -616,6 +653,12 @@ def entry_editor_view(request, pk, entry_id=None):
             live_url = ""
 
     default_visibility = entry.visibility if entry else ("public" if col.is_public else "draft")
+    if tpl.slug == "meine-werke-tpl" or request.GET.get("back") == "meine_werke":
+        back_url = reverse("list_kit:meine_werke")
+        back_label = "Meine Werke"
+    else:
+        back_url = reverse("list_kit:collection_detail", args=[col.id])
+        back_label = col.title
     return render(request, "list_kit/entry_editor.html", {
         "collection": col,
         "template": tpl,
@@ -624,7 +667,8 @@ def entry_editor_view(request, pk, entry_id=None):
         "masterdata": masterdata,
         "save_url": save_url,
         "live_url": live_url,
-        "back_url": reverse("list_kit:collection_detail", args=[col.id]),
+        "back_url": back_url,
+        "back_label": back_label,
         "image_url": image_url,
         "image_orientation": image_orientation,
         "image_alt": image_alt,
