@@ -1636,17 +1636,49 @@ def meine_werke_view(request):
                 entry.subtitle = subtitle
                 entry.notes = notes
                 entry.visibility = visibility
+                if "cover_media_asset_id" in request.POST:
+                    raw_maid = (request.POST.get("cover_media_asset_id") or "").strip()
+                    if raw_maid:
+                        try:
+                            from design_studio.models import MediaAsset
+                            entry.cover_media_asset = MediaAsset.objects.filter(pk=raw_maid).first()
+                        except Exception:
+                            pass
+                    else:
+                        entry.cover_media_asset = None
                 if cover_file:
-                    entry.cover_image = cover_file
+                    try:
+                        from design_studio.media_pipeline import process_and_store_media
+                        entry.cover_media_asset = process_and_store_media(
+                            cover_file,
+                            category="cards",
+                            orientation="landscape",
+                            title=entry.title,
+                            alt_text=entry.title,
+                            user=request.user,
+                        )
+                    except Exception:
+                        entry.cover_image = cover_file
                 entry.save()
                 for img_file in images_ok:
                     EntryImage.objects.create(entry=entry, image=img_file, caption="")
                 messages.success(request, "Werk gespeichert.")
                 return redirect(request.path)
 
-    qs = col.entries.prefetch_related("images").order_by("position", "-created_at")
-    if vis_filter in {"public", "internal", "draft"}:
-        qs = qs.filter(visibility=vis_filter)
+    if vis_filter == "club":
+        qs = (
+            Entry.objects.filter(
+                collection__template__slug="meine-werke-tpl",
+                visibility__in=["public", "internal"],
+            )
+            .select_related("collection__owner", "cover_media_asset")
+            .prefetch_related("images")
+            .order_by("-created_at")
+        )
+    else:
+        qs = col.entries.select_related("cover_media_asset").prefetch_related("images").order_by("position", "-created_at")
+        if vis_filter in {"public", "internal", "draft"}:
+            qs = qs.filter(visibility=vis_filter)
 
     visibility_choices = Entry.VISIBILITY_CHOICES
     return render(request, "list_kit/meine_werke.html", {

@@ -1,5 +1,5 @@
 {% extends "design_studio/layouts/base.html" %}
-{% load i18n static %}
+{% load i18n static design_studio_media %}
 
 {% block title %}Meine Werke{% endblock %}
 
@@ -9,9 +9,14 @@
         <h1 class="h3 fw-bold mb-0"><i class="bi bi-palette text-primary me-2"></i>Meine Werke</h1>
         <div class="small text-muted mt-1">Deine persönliche Kunstwerk-Galerie</div>
     </div>
-    <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#mwAddModal">
-        <i class="bi bi-plus-circle me-1"></i>Werk hinzufügen
-    </button>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'list_kit:entry_editor_new' collection.id %}" class="btn btn-primary btn-sm rounded-pill px-3">
+            <i class="bi bi-plus-circle me-1"></i>Werk hinzufügen
+        </a>
+        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#mwAddModal">
+            <i class="bi bi-lightning me-1"></i>Schnell-Erfassung
+        </button>
+    </div>
 </div>
 
 {% if errors %}
@@ -40,6 +45,11 @@
             <i class="bi bi-pencil-square me-1"></i>Entwurf
         </a>
     </li>
+    <li class="nav-item">
+        <a href="?vis=club" class="nav-link py-1 px-3 rounded-pill {% if vis_filter == 'club' %}active{% else %}bg-body-secondary text-body{% endif %}">
+            <i class="bi bi-people me-1"></i>Vereins-Galerie (Mitglieder)
+        </a>
+    </li>
 </ul>
 
 {# Artwork-Grid #}
@@ -47,7 +57,9 @@
 {% for entry in entries %}
 <div class="col-12 col-sm-6 col-xl-4">
     <div class="card shadow-sm h-100 mw-artwork-card">
-        {% if entry.cover_image %}
+        {% if entry.cover_media_asset %}
+        {% ds_picture entry.cover_media_asset category="cards" size="m" alt=entry.title css_class="card-img-top object-fit-cover" style="max-height: 200px;" %}
+        {% elif entry.cover_image %}
         <img src="{{ entry.cover_image.url }}" alt="{{ entry.title }}" class="card-img-top object-fit-cover" style="max-height: 200px;">
         {% elif entry.images.all %}
         <img src="{{ entry.images.all.0.image.url }}" alt="{{ entry.title }}" class="card-img-top object-fit-cover" style="max-height: 200px;">
@@ -57,6 +69,9 @@
                 <div>
                     <div class="fw-semibold text-break">{{ entry.title }}</div>
                     {% if entry.resolved_subtitle %}<div class="small text-muted">{{ entry.resolved_subtitle }}</div>{% endif %}
+                    {% if vis_filter == 'club' and entry.collection.owner %}
+                    <div class="small text-primary mt-1"><i class="bi bi-person me-1"></i>{{ entry.collection.owner.get_full_name|default:entry.collection.owner.username }}</div>
+                    {% endif %}
                 </div>
                 <span class="badge {% if entry.visibility == 'public' %}text-bg-success{% elif entry.visibility == 'draft' %}text-bg-secondary{% else %}text-bg-warning{% endif %} flex-shrink-0">
                     {% if entry.visibility == 'public' %}Öffentlich{% elif entry.visibility == 'draft' %}Entwurf{% else %}Mitglieder{% endif %}
@@ -74,10 +89,9 @@
             </div>
             {% endif %}
         </div>
+        {% if entry.collection_id == collection.id %}
         <div class="card-footer bg-transparent d-flex gap-2 justify-content-end py-2">
-            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2"
-                    data-bs-toggle="modal" data-bs-target="#mwEditModal-{{ entry.id }}"
-                    title="Bearbeiten"><i class="bi bi-pencil"></i></button>
+            <a href="{% url 'list_kit:entry_editor_edit' collection.id entry.id %}" class="btn btn-sm btn-outline-primary py-0 px-2" title="Im visuellen Editor bearbeiten"><i class="bi bi-pencil"></i></a>
             <form method="post" class="d-inline" onsubmit="return confirm('Werk wirklich löschen?');">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="delete">
@@ -85,6 +99,7 @@
                 <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Löschen"><i class="bi bi-trash3"></i></button>
             </form>
         </div>
+        {% endif %}
     </div>
 </div>
 {% empty %}
