@@ -189,6 +189,10 @@ class Entry(models.Model):
 
     class Meta:
         ordering = ["-is_pinned", "is_completed", "position", "-created_at"]
+        indexes = [
+            models.Index(fields=["collection", "-is_pinned", "position", "-created_at"], name="list_entry_col_order_idx"),
+            models.Index(fields=["status"], name="list_entry_status_idx"),
+        ]
 
     def save(self, *args, **kwargs):
         if not self.slug:
