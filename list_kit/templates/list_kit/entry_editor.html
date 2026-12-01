@@ -21,7 +21,11 @@
                     <article class="card shadow-sm overflow-hidden position-relative d-flex flex-column">
                         {% if template.use_cover_image or template.content_type == 'news' %}
                         <div class="p-3 pb-0">
+                            {% if template.slug == 'meine-werke-tpl' %}
+                            {% include "design_studio/components/cte_image_slot.html" with slot_id="primary" category="gallery" orientation=image_orientation size="l" image_url=image_url image_alt=image_alt target_id="#cteCoverAssetId" remove_flag="#cteRemoveCoverFlag" alt_target="#cteAssetAltText" placeholder_label="Titelbild auswählen / hochladen" %}
+                            {% else %}
                             {% include "design_studio/components/cte_image_slot.html" with slot_id="primary" category="cards" orientation=image_orientation size="m" image_url=image_url image_alt=image_alt target_id="#cteCoverAssetId" remove_flag="#cteRemoveCoverFlag" alt_target="#cteAssetAltText" placeholder_label="Titelbild auswählen / hochladen" %}
+                            {% endif %}
                         </div>
                         {% endif %}
 

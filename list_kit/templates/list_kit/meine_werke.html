@@ -60,7 +60,7 @@
          data-mw-photos='[{% if entry.cover_media_asset %}{"src":"{{ entry.cover_media_asset.url|escapejs }}","thumb":"{{ entry.cover_media_asset.thumb_url|default:entry.cover_media_asset.url|escapejs }}","title":"{{ entry.title|escapejs }}","caption":"{{ entry.resolved_subtitle|default:''|escapejs }}"}{% if entry.images.all %},{% endif %}{% elif entry.cover_image %}{"src":"{{ entry.cover_image.url|escapejs }}","title":"{{ entry.title|escapejs }}","caption":"{{ entry.resolved_subtitle|default:''|escapejs }}"}{% if entry.images.all %},{% endif %}{% endif %}{% for img in entry.images.all %}{% if img.resolved_url %}{"src":"{{ img.resolved_url|escapejs }}","title":"{{ entry.title|escapejs }}","caption":"{{ img.caption|default:entry.resolved_subtitle|escapejs }}"}{% if not forloop.last %},{% endif %}{% endif %}{% endfor %}]'>
         {% if entry.cover_media_asset %}
         <div style="cursor: zoom-in;" onclick="openMwLightbox(this, 0)">
-            {% ds_picture entry.cover_media_asset category="cards" size="m" alt=entry.title css_class="card-img-top object-fit-cover" style="max-height: 200px;" %}
+            {% ds_picture entry.cover_media_asset category="cards" size="l" alt=entry.title css_class="card-img-top object-fit-cover" style="max-height: 200px;" %}
         </div>
         {% elif entry.cover_image %}
         <img src="{{ entry.cover_image.url }}" alt="{{ entry.title }}" class="card-img-top object-fit-cover" style="max-height: 200px; cursor: zoom-in;" onclick="openMwLightbox(this, 0)">

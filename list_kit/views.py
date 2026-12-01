@@ -491,7 +491,7 @@ def entry_save_view(request, pk, entry_id=None):
                 from design_studio.media_pipeline import process_and_store_media
                 entry.cover_media_asset = process_and_store_media(
                     uploaded_cov,
-                    category="cards",
+                    category="gallery" if tpl.slug == "meine-werke-tpl" else "cards",
                     orientation="landscape",
                     title=entry.title,
                     alt_text=entry.title,
@@ -1737,7 +1737,7 @@ def meine_werke_view(request):
                         from design_studio.media_pipeline import process_and_store_media
                         entry.cover_media_asset = process_and_store_media(
                             cover_file,
-                            category="cards",
+                            category="gallery",
                             orientation="landscape",
                             title=entry.title,
                             alt_text=entry.title,
