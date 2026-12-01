@@ -92,7 +92,12 @@
                             {% if template.use_image %}
                             <div class="border-top pt-2 mt-1" id="cteEntryGalleryWrap">
                                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                                    <span class="small fw-semibold text-muted"><i class="bi bi-images me-1 text-primary"></i>{% trans "Weitere Bilder / Galerie" %}</span>
+                                    <div>
+                                        <span class="small fw-semibold text-muted"><i class="bi bi-images me-1 text-primary"></i>{% if template.slug == 'meine-werke-tpl' %}{% trans "Detailfotos dieses Werks (optional)" %}{% else %}{% trans "Weitere Bilder / Galerie" %}{% endif %}</span>
+                                        {% if template.slug == 'meine-werke-tpl' %}
+                                        <div class="text-muted ds-cte-edit-only" style="font-size: 0.72rem;">{% trans "Jeder Eintrag = ein Kunstwerk (z. B. Hauptansicht + Details/Signatur)." %}</div>
+                                        {% endif %}
+                                    </div>
                                     <div class="d-flex flex-wrap gap-1 ds-cte-edit-only">
                                         <label class="btn btn-xs btn-sm btn-outline-primary rounded-pill py-0 px-2 mb-0" style="cursor: pointer;">
                                             <i class="bi bi-cloud-arrow-up me-1"></i>{% trans "Hochladen" %}
@@ -155,51 +160,6 @@
                             </div>
                             {% else %}
                             <span class="btn btn-sm btn-outline-primary rounded-pill px-3 disabled opacity-75">Details ansehen &rarr;</span>
-                            {% endif %}
-
-                            {# Inline Multi-Image Gallery (Weitere Bilder) #}
-                            {% if template.use_image %}
-                            <div class="border-top pt-2 mt-1" id="cteEntryGalleryWrap">
-                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                                    <span class="small fw-semibold text-muted"><i class="bi bi-images me-1 text-primary"></i>{% trans "Weitere Bilder / Galerie" %}</span>
-                                    <div class="d-flex flex-wrap gap-1 ds-cte-edit-only">
-                                        <label class="btn btn-xs btn-sm btn-outline-primary rounded-pill py-0 px-2 mb-0" style="cursor: pointer;">
-                                            <i class="bi bi-cloud-arrow-up me-1"></i>{% trans "Hochladen" %}
-                                            <input type="file" name="images" id="cteGalFileInput" multiple accept="image/jpeg,image/png,image/webp" class="d-none">
-                                        </label>
-                                        <button type="button"
-                                                class="btn btn-xs btn-sm btn-outline-secondary rounded-pill py-0 px-2"
-                                                id="cteGalMediaBtn"
-                                                data-ds-media-picker="1"
-                                                data-category="gallery"
-                                                data-orientation="landscape">
-                                            <i class="bi bi-grid me-1"></i>{% trans "Mediathek" %}
-                                        </button>
-                                    </div>
-                                </div>
-                                <div class="row g-2" id="cteGalGrid">
-                                    {% if entry %}
-                                    {% for gi in entry.images.all %}
-                                    {% if gi.resolved_url %}
-                                    <div class="col-4 col-sm-3 cte-gal-existing" data-gal-id="{{ gi.id }}">
-                                        <div class="border rounded-3 overflow-hidden bg-body-tertiary position-relative">
-                                            <img src="{{ gi.resolved_url }}" alt="{{ gi.caption }}" class="w-100 object-fit-cover" style="height: 82px;">
-                                            <div class="p-1 ds-cte-edit-only">
-                                                <input type="text" name="existing_image_caption_{{ gi.id }}" value="{{ gi.caption }}" placeholder="Bildtext…" class="form-control form-control-sm border-0 bg-transparent p-0" style="font-size: 0.72rem;">
-                                            </div>
-                                            <label class="position-absolute top-0 end-0 m-1 badge text-bg-danger ds-cte-edit-only" style="cursor: pointer;" title="Zum Löschen markieren">
-                                                <input type="checkbox" name="delete_image_ids" value="{{ gi.id }}" class="form-check-input me-1" style="transform: scale(0.8);">
-                                                <i class="bi bi-trash3"></i>
-                                            </label>
-                                        </div>
-                                    </div>
-                                    {% endif %}
-                                    {% endfor %}
-                                    {% endif %}
-                                </div>
-                                <div id="cteGalPending" class="d-flex flex-wrap gap-2 mt-2"></div>
-                                <div id="cteGalAssetInputs"></div>
-                            </div>
                             {% endif %}
                         </div>
                     </article>
