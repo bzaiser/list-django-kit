@@ -781,18 +781,17 @@ def collection_pdf_view(request, pk):
         "done_count": done_count,
         "total_price": total_price,
     }
-    html = get_template("list_kit/pdf_export.html").render(ctx)
     try:
-        from xhtml2pdf import pisa
-        result = BytesIO()
-        pdf = pisa.pisaDocument(BytesIO(html.encode("UTF-8")), result)
-        if not pdf.err:
-            resp = HttpResponse(result.getvalue(), content_type="application/pdf")
-            resp["Content-Disposition"] = f'inline; filename="{col.slug or col.id}.pdf"'
-            return resp
-    except ImportError:
-        pass
-    return HttpResponse(html)
+        from design_studio.pdf import render_pdf_response
+        return render_pdf_response(
+            "list_kit/pdf_export.html",
+            ctx,
+            filename=f"{col.slug or col.id}.pdf",
+            request=request,
+        )
+    except Exception:
+        html = get_template("list_kit/pdf_export.html").render(ctx)
+        return HttpResponse(html)
 
 
 @login_required
@@ -1572,21 +1571,13 @@ def builder_delete_view(request, pk):
     return redirect("list_kit:builder_list")
 
 
-def _render_entry_pdf(template_name: str, ctx: dict, filename: str) -> HttpResponse:
-    from django.template.loader import render_to_string
-    html = render_to_string(template_name, ctx)
+def _render_entry_pdf(template_name: str, ctx: dict, filename: str, request=None) -> HttpResponse:
     try:
-        from io import BytesIO
-        from xhtml2pdf import pisa
-        buf = BytesIO()
-        status = pisa.CreatePDF(html, dest=buf, encoding="utf-8")
-        if not status.err:
-            resp = HttpResponse(buf.getvalue(), content_type="application/pdf")
-            resp["Content-Disposition"] = f'inline; filename="{filename}"'
-            return resp
+        from design_studio.pdf import render_pdf_response
+        return render_pdf_response(template_name, ctx, filename=filename, request=request)
     except Exception:
-        pass
-    return HttpResponse(html)
+        from django.template.loader import render_to_string
+        return HttpResponse(render_to_string(template_name, ctx))
 
 
 @login_required
