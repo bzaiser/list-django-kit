@@ -139,15 +139,17 @@
                             <span>{% if entry %}{{ entry.publish_at|default:entry.created_at|date:"d.m.Y" }}{% else %}{% now "d.m.Y" %}{% endif %}</span>
                             {% if template.use_url %}
                             <div class="d-inline-flex align-items-center gap-1">
-                                <div class="ds-cte-field">
-                                    <input type="text"
-                                           name="url_label"
-                                           maxlength="120"
-                                           data-cte-max="32"
-                                           value="{% if entry %}{{ entry.url_label }}{% endif %}"
-                                           placeholder="Details ansehen →"
-                                           class="ds-cte-input btn btn-sm btn-outline-primary rounded-pill px-3 text-center"
-                                           style="width: auto; min-width: 130px;">
+                                <div class="ds-cte-field d-inline-block">
+                                    <span class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                                        <input type="text"
+                                               name="url_label"
+                                               maxlength="120"
+                                               data-cte-max="32"
+                                               value="{% if entry %}{{ entry.url_label }}{% endif %}"
+                                               placeholder="Details ansehen →"
+                                               class="ds-cte-input text-center"
+                                               style="width: auto; min-width: 110px; color: inherit;">
+                                    </span>
                                     <span class="ds-cte-counter" data-max="32"></span>
                                 </div>
                             </div>

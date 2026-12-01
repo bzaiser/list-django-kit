@@ -36,7 +36,7 @@
     <div class="row g-3">
         {% for item in form_cards %}
         <div class="col-12 col-md-6 col-lg-4">
-            <div class="card shadow-sm h-100">
+            <div class="card shadow-sm h-100 border-start border-4 border-primary">
                 <div class="card-body p-3 d-flex flex-column justify-content-between gap-3">
                     <div>
                         <div class="d-flex justify-content-between align-items-start gap-2">
@@ -115,24 +115,67 @@
         {% endif %}
     </div>
 
-    <div class="row g-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-1" id="lkColFilterPills">
+            <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" data-col-filter="all">
+                Alle <span class="badge bg-white text-primary ms-1">{{ type_counts.all }}</span>
+            </button>
+            {% if type_counts.news %}
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-col-filter="news">
+                <i class="bi bi-newspaper me-1"></i>News <span class="badge bg-body-secondary text-body border ms-1">{{ type_counts.news }}</span>
+            </button>
+            {% endif %}
+            {% if type_counts.gallery %}
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-col-filter="gallery">
+                <i class="bi bi-images me-1"></i>Galerien <span class="badge bg-body-secondary text-body border ms-1">{{ type_counts.gallery }}</span>
+            </button>
+            {% endif %}
+            {% if type_counts.faq %}
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-col-filter="faq">
+                <i class="bi bi-question-circle me-1"></i>FAQs <span class="badge bg-body-secondary text-body border ms-1">{{ type_counts.faq }}</span>
+            </button>
+            {% endif %}
+            {% if type_counts.list %}
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-col-filter="list">
+                <i class="bi bi-list-check me-1"></i>Listen &amp; Protokolle <span class="badge bg-body-secondary text-body border ms-1">{{ type_counts.list }}</span>
+            </button>
+            {% endif %}
+            {% if type_counts.artwork %}
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-col-filter="artwork" title="Persönliche Künstler-Sammlungen (Meine Werke) einblenden">
+                <i class="bi bi-palette me-1"></i>Künstler-Werke <span class="badge bg-body-secondary text-body border ms-1">{{ type_counts.artwork }}</span>
+            </button>
+            {% endif %}
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <input type="search" id="lkColSearch" class="form-control form-control-sm" style="min-width: 190px;" placeholder="{% trans 'Listen durchsuchen…' %}">
+            <div class="btn-group btn-group-sm" role="group" aria-label="{% trans 'Ansicht' %}">
+                <button type="button" class="btn btn-primary" data-col-view="cards" title="Karten"><i class="bi bi-grid"></i></button>
+                <button type="button" class="btn btn-outline-secondary" data-col-view="rows" title="Kompakte Liste"><i class="bi bi-list-ul"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3" id="lkColContainer">
         {% for col in regular_collections %}
-        <div class="col-12 col-sm-6 col-lg-4">
-            <a href="{% url 'list_kit:collection_detail' col.id %}" class="card metric-card h-100 text-decoration-none text-reset shadow-sm">
-                <div class="kpi-spotlight"></div>
+        <div class="col-12 col-sm-6 col-lg-4 lk-col-item" data-kind="{{ col.kind_key }}" data-search="{{ col.title|lower }} {{ col.template.name|lower }} {{ col.kind_label|lower }}">
+            <a href="{% url 'list_kit:collection_detail' col.id %}" class="card h-100 text-decoration-none text-reset shadow-sm overflow-hidden" style="border-left: 4px solid var(--theme-state-{{ col.state_idx }}, var(--app-primary)) !important;">
                 <div class="card-body p-3 d-flex justify-content-between align-items-center gap-2">
                     <div class="min-w-0">
-                        <div class="fw-bold text-truncate">
-                            <i class="bi {{ col.template.icon|default:'bi-card-checklist' }} text-primary me-1"></i>{{ col.title }}
+                        <div class="d-flex align-items-center gap-1 mb-1">
+                            <span class="badge rounded-pill" style="background: var(--theme-state-{{ col.state_idx }}, var(--app-primary)); color: #fff; font-size: 0.68rem;">{{ col.kind_label }}</span>
+                            {% if col.is_public %}<i class="bi bi-globe2 text-success small" title="Öffentlich"></i>{% endif %}
                         </div>
-                        <div class="small text-muted">{{ col.template.name }} · {{ col.template.get_content_type_display }}</div>
+                        <div class="fw-bold text-truncate">
+                            <i class="bi {{ col.template.icon|default:'bi-card-checklist' }} me-1" style="color: var(--theme-state-{{ col.state_idx }}, var(--app-primary));"></i>{{ col.title }}
+                        </div>
+                        <div class="small text-muted text-truncate">{{ col.template.name }}</div>
                     </div>
-                    <span class="badge text-bg-secondary flex-shrink-0">{{ col.open_count }} / {{ col.done_count }}</span>
+                    <span class="badge bg-body-secondary text-body border flex-shrink-0">{{ col.metric_label }}</span>
                 </div>
             </a>
         </div>
         {% empty %}
-        <div class="col-12">
+        <div class="col-12" id="lkColEmptyStatic">
             <div class="card shadow-sm">
                 <div class="card-body text-center text-muted py-4 small">
                     {% trans "Noch keine Listen oder Sammlungen vorhanden." %}
@@ -140,6 +183,78 @@
             </div>
         </div>
         {% endfor %}
+
+        {% for col in artwork_collections %}
+        <div class="col-12 col-sm-6 col-lg-4 lk-col-item d-none" data-kind="artwork" data-search="{{ col.title|lower }} {{ col.owner.get_full_name|default:col.owner.username|lower }} künstler-werk">
+            <a href="{% url 'list_kit:collection_detail' col.id %}" class="card h-100 text-decoration-none text-reset shadow-sm overflow-hidden" style="border-left: 4px solid var(--theme-state-6, var(--app-primary)) !important;">
+                <div class="card-body p-3 d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0">
+                        <div class="d-flex align-items-center gap-1 mb-1">
+                            <span class="badge rounded-pill" style="background: var(--theme-state-6, var(--app-primary)); color: #fff; font-size: 0.68rem;">Künstler-Werk</span>
+                        </div>
+                        <div class="fw-bold text-truncate">
+                            <i class="bi bi-palette me-1" style="color: var(--theme-state-6, var(--app-primary));"></i>{{ col.title }}
+                        </div>
+                        <div class="small text-muted text-truncate">{{ col.owner.get_full_name|default:col.owner.username }}</div>
+                    </div>
+                    <span class="badge bg-body-secondary text-body border flex-shrink-0">{{ col.metric_label }}</span>
+                </div>
+            </a>
+        </div>
+        {% endfor %}
     </div>
 </section>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var pills = document.querySelectorAll('#lkColFilterPills [data-col-filter]');
+    var searchInp = document.getElementById('lkColSearch');
+    var items = document.querySelectorAll('.lk-col-item');
+    var viewBtns = document.querySelectorAll('[data-col-view]');
+    var activeKind = 'all';
+
+    function applyFilter() {
+        var q = (searchInp && searchInp.value || '').trim().toLowerCase();
+        items.forEach(function (el) {
+            var kind = el.dataset.kind || 'list';
+            var kindMatch = activeKind === 'all' ? (kind !== 'artwork') : (kind === activeKind);
+            var textMatch = !q || (el.dataset.search || '').indexOf(q) !== -1;
+            el.classList.toggle('d-none', !(kindMatch && textMatch));
+        });
+    }
+
+    function applyView(mode) {
+        var isRows = mode === 'rows';
+        try { localStorage.setItem('lk_col_view_mode', mode); } catch (e) {}
+        viewBtns.forEach(function (b) {
+            var active = b.dataset.colView === mode;
+            b.classList.toggle('btn-primary', active);
+            b.classList.toggle('btn-outline-secondary', !active);
+        });
+        items.forEach(function (el) {
+            el.className = (isRows ? 'col-12 lk-col-item' : 'col-12 col-sm-6 col-lg-4 lk-col-item');
+        });
+        applyFilter();
+    }
+
+    pills.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            activeKind = btn.dataset.colFilter || 'all';
+            pills.forEach(function (p) {
+                var act = p === btn;
+                p.classList.toggle('btn-primary', act);
+                p.classList.toggle('btn-outline-secondary', !act);
+            });
+            applyFilter();
+        });
+    });
+    if (searchInp) searchInp.addEventListener('input', applyFilter);
+    viewBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () { applyView(btn.dataset.colView); });
+    });
+    try {
+        var savedMode = localStorage.getItem('lk_col_view_mode');
+        if (savedMode === 'rows') applyView('rows');
+    } catch (e) {}
+});
+</script>
 {% endblock %}

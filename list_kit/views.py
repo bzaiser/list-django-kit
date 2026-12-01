@@ -81,6 +81,32 @@ def _unique_collection_slug(base_slug: str) -> str:
     return cand
 
 
+def _decorate_collection_card(c):
+    tpl = c.template
+    slug = getattr(tpl, "slug", "") or ""
+    ctype = getattr(tpl, "content_type", "list")
+    total = getattr(c, "total_count", c.open_count + c.done_count)
+    if slug == "meine-werke-tpl":
+        c.kind_key, c.kind_label, c.state_idx = "artwork", "Künstler-Werk", 6
+        c.metric_label = f"{total} Werke"
+    elif ctype == "news":
+        c.kind_key, c.kind_label, c.state_idx = "news", "News", 2
+        c.metric_label = f"{total} Beiträge"
+    elif slug == "foto-galerie-tpl" or (getattr(tpl, "use_image", False) and ctype == "list"):
+        c.kind_key, c.kind_label, c.state_idx = "gallery", "Galerie", 4
+        c.metric_label = f"{total} Alben"
+    elif ctype == "faq":
+        c.kind_key, c.kind_label, c.state_idx = "faq", "FAQ", 5
+        c.metric_label = f"{total} Fragen"
+    elif slug == "protokoll":
+        c.kind_key, c.kind_label, c.state_idx = "list", "Protokoll", 3
+        c.metric_label = f"{total} Einträge"
+    else:
+        c.kind_key, c.kind_label, c.state_idx = "list", "Liste", 1
+        c.metric_label = f"{c.open_count} / {c.done_count}"
+    return c
+
+
 @login_required
 def collection_list_view(request):
     seed_default_templates()
@@ -88,12 +114,26 @@ def collection_list_view(request):
         _user_allowed_collections(request.user)
         .select_related("template", "owner")
         .annotate(
+            total_count=Count("entries"),
             open_count=Count("entries", filter=Q(entries__is_completed=False)),
             done_count=Count("entries", filter=Q(entries__is_completed=True)),
         )
     )
     can_manage = _can_manage_collections(request.user)
-    regular_collections = [c for c in qs if c.template.content_type != "form_inbox"]
+    regular_collections = []
+    artwork_collections = []
+    type_counts = {"all": 0, "news": 0, "gallery": 0, "faq": 0, "list": 0, "artwork": 0}
+    for c in qs:
+        if c.template.content_type == "form_inbox":
+            continue
+        _decorate_collection_card(c)
+        if c.kind_key == "artwork":
+            artwork_collections.append(c)
+            type_counts["artwork"] += 1
+        else:
+            regular_collections.append(c)
+            type_counts["all"] += 1
+            type_counts[c.kind_key] = type_counts.get(c.kind_key, 0) + 1
     inbox_by_tpl: dict[int, list] = {}
     for c in qs:
         if c.template.content_type == "form_inbox":
@@ -124,6 +164,8 @@ def collection_list_view(request):
     return render(request, "list_kit/collection_list.html", {
         "collections": qs,
         "regular_collections": regular_collections,
+        "artwork_collections": artwork_collections,
+        "type_counts": type_counts,
         "form_cards": form_cards,
         "can_create_collection": can_manage,
     })

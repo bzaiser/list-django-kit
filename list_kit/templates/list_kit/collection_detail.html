@@ -101,7 +101,7 @@
                     {% if can_edit and template.use_position and template.content_type != 'form_inbox' %}
                     <span class="lk-entry-drag text-muted mt-1" style="cursor: grab;" title="{% trans 'Per Ziehen sortieren' %}"><i class="bi bi-grip-vertical"></i></span>
                     {% endif %}
-                    {% if can_edit and template.content_type != 'form_inbox' %}
+                    {% if can_edit and template.use_status and template.content_type != 'form_inbox' %}
                     <form method="post" action="{% url 'list_kit:entry_toggle' collection.id entry.id %}" class="mt-1">
                         {% csrf_token %}
                         <button type="submit" class="btn btn-sm btn-outline-secondary p-0 px-1" title="Status umschalten">
@@ -650,6 +650,12 @@
         try {
             lbPhotos = JSON.parse(holder.getAttribute('data-lk-photos') || '[]');
             lbIdx = Math.max(0, Math.min(Number(idx) || 0, lbPhotos.length - 1));
+            if (window.DSLightbox) {
+                window.DSLightbox.open(lbPhotos.map(function (p) {
+                    return { src: p.url, title: p.title || p.caption, caption: p.caption };
+                }), lbIdx);
+                return;
+            }
             renderLb();
             const m = document.getElementById('lkPhotoLightboxModal');
             if (m && window.bootstrap) bootstrap.Modal.getOrCreateInstance(m).show();
