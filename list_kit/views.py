@@ -424,11 +424,35 @@ def entry_save_view(request, pk, entry_id=None):
     if tpl.use_image:
         entry.image_url = (request.POST.get("image_url") or "").strip()[:200]
     if tpl.use_cover_image:
-        if request.POST.get("remove_cover_image") == "1" and entry.cover_image:
-            entry.cover_image.delete(save=False)
-            entry.cover_image = None
+        if "cover_media_asset_id" in request.POST:
+            raw_maid = (request.POST.get("cover_media_asset_id") or "").strip()
+            if raw_maid:
+                try:
+                    from design_studio.models import MediaAsset
+                    entry.cover_media_asset = MediaAsset.objects.filter(pk=raw_maid).first()
+                except Exception:
+                    pass
+            else:
+                entry.cover_media_asset = None
+        if request.POST.get("remove_cover_image") == "1":
+            if entry.cover_image:
+                entry.cover_image.delete(save=False)
+                entry.cover_image = None
+            entry.cover_media_asset = None
         if "cover_image" in request.FILES:
-            entry.cover_image = request.FILES["cover_image"]
+            uploaded_cov = request.FILES["cover_image"]
+            try:
+                from design_studio.media_pipeline import process_and_store_media
+                entry.cover_media_asset = process_and_store_media(
+                    uploaded_cov,
+                    category="cards",
+                    orientation="landscape",
+                    title=entry.title,
+                    alt_text=entry.title,
+                    user=request.user,
+                )
+            except Exception:
+                entry.cover_image = uploaded_cov
     if tpl.use_category or tpl.use_master_status or tpl.use_person or tpl.use_document:
         md = get_domain_masterdata_choices(tpl.content_type, public_only=col.is_public)
         if tpl.use_category:

@@ -1,9 +1,16 @@
 {% if template.use_cover_image %}
 <div class="border rounded-3 p-3 bg-body-tertiary d-flex flex-column gap-2">
     <label class="form-label fw-semibold mb-0"><i class="bi bi-image me-1"></i>Titelbild / Einzelbild</label>
-    {% if entry and entry.cover_image %}
+    {% if entry %}
+    {% with cov_uid="cov-"|add:entry.id|stringformat:"s" %}
+    {% include "design_studio/components/media_picker_field.html" with field_name="cover_media_asset_id" asset=entry.cover_media_asset category="cards" orientation="landscape" uid=cov_uid %}
+    {% endwith %}
+    {% else %}
+    {% include "design_studio/components/media_picker_field.html" with field_name="cover_media_asset_id" asset=None category="cards" orientation="landscape" uid="cov-new" %}
+    {% endif %}
+    {% if entry and entry.resolved_cover_url %}
     <div class="d-flex align-items-center justify-content-between gap-2 border rounded-2 p-2 bg-body">
-        <img src="{{ entry.cover_image.url }}" alt="{{ entry.title }}" class="rounded-2 object-fit-cover" style="width: 72px; height: 52px;">
+        <img src="{{ entry.resolved_cover_url }}" alt="{{ entry.title }}" class="rounded-2 object-fit-cover" style="width: 72px; height: 52px;">
         <div class="form-check mb-0">
             <input type="checkbox" name="remove_cover_image" value="1" id="rmCover-{{ entry.id }}" class="form-check-input">
             <label class="form-check-label small text-danger" for="rmCover-{{ entry.id }}">Titelbild entfernen</label>

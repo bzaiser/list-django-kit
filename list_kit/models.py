@@ -160,6 +160,13 @@ class Entry(models.Model):
     location = models.CharField(max_length=160, blank=True, default="")
     image_url = models.URLField(blank=True, default="")
     cover_image = models.FileField(upload_to="list_kit_covers/", blank=True, null=True)
+    cover_media_asset = models.ForeignKey(
+        "design_studio.MediaAsset",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
     category_id = models.PositiveIntegerField(null=True, blank=True)
     category_label = models.CharField(max_length=120, blank=True, default="")
     master_status_id = models.PositiveIntegerField(null=True, blank=True)
@@ -236,20 +243,42 @@ class Entry(models.Model):
             })
         return result
 
+    @property
+    def resolved_cover_url(self) -> str:
+        if self.cover_media_asset_id:
+            try:
+                if self.cover_media_asset and self.cover_media_asset.url:
+                    return self.cover_media_asset.url
+            except Exception:
+                pass
+        if self.cover_image:
+            try:
+                return self.cover_image.url
+            except Exception:
+                pass
+        return (self.image_url or "").strip()
+
     def get_all_photos(self) -> list[dict]:
         photos = []
         if self.image_url:
             photos.append({
                 "id": None,
                 "url": self.image_url,
+                "thumb_url": self.image_url,
                 "caption": "",
                 "is_checked": False,
                 "is_legacy": True,
             })
         for img in self.images.all():
+            asset = getattr(img, "media_asset", None)
+            full_url = asset.url if asset and asset.url else (img.image.url if img.image else "")
+            thumb_url = asset.thumb_url if asset and asset.thumb_url else full_url
+            if not full_url:
+                continue
             photos.append({
                 "id": img.id,
-                "url": img.image.url,
+                "url": full_url,
+                "thumb_url": thumb_url,
                 "caption": img.caption or "",
                 "is_checked": img.is_checked,
                 "is_legacy": False,
@@ -283,7 +312,14 @@ class Entry(models.Model):
 
 class EntryImage(models.Model):
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="images")
-    image = models.FileField(upload_to="list_kit_photos/")
+    image = models.FileField(upload_to="list_kit_photos/", blank=True, null=True)
+    media_asset = models.ForeignKey(
+        "design_studio.MediaAsset",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
     caption = models.CharField(max_length=200, blank=True, default="")
     is_checked = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
