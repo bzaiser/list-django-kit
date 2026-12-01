@@ -371,8 +371,12 @@ def entry_save_view(request, pk, entry_id=None):
     else:
         entry = Entry(collection=col, created_by=request.user)
 
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest" or "application/json" in (request.headers.get("Accept") or "")
+
     title = (request.POST.get("title") or "").strip()
     if not title:
+        if is_ajax:
+            return JsonResponse({"ok": False, "error": "Bitte eine Überschrift eingeben."}, status=400)
         messages.error(request, "Titel darf nicht leer sein.")
         return redirect("list_kit:collection_detail", pk=col.id)
 
@@ -551,8 +555,83 @@ def entry_save_view(request, pk, entry_id=None):
                     doc.is_public = new_pub
                     doc.save(update_fields=["is_public"])
 
+    if is_ajax:
+        from django.urls import reverse
+        return JsonResponse({
+            "ok": True,
+            "pk": entry.id,
+            "edit_url": reverse("list_kit:entry_editor_edit", args=[col.id, entry.id]),
+            "save_url": reverse("list_kit:entry_edit", args=[col.id, entry.id]),
+            "message": "Eintrag gespeichert.",
+        })
     messages.success(request, "Eintrag gespeichert.")
     return redirect("list_kit:collection_detail", pk=col.id)
+
+
+@login_required
+def entry_editor_view(request, pk, entry_id=None):
+    import json
+    from django.urls import reverse
+
+    col = get_object_or_404(Collection.objects.select_related("template"), pk=pk)
+    if not _user_can_access_collection(request.user, col, write=True):
+        return HttpResponseForbidden()
+
+    tpl = col.template
+    entry = get_object_or_404(Entry.objects.select_related("cover_media_asset"), pk=entry_id, collection=col) if entry_id else None
+    masterdata = get_domain_masterdata_choices(tpl.content_type, public_only=col.is_public)
+    statuses = tpl.get_effective_statuses()
+
+    initial_asset = None
+    image_url = ""
+    image_orientation = "landscape"
+    image_alt = ""
+    if entry:
+        if entry.cover_media_asset_id and entry.cover_media_asset:
+            initial_asset = entry.cover_media_asset.to_api_dict()
+            image_url = entry.cover_media_asset.get_variant("md").get("url") or entry.cover_media_asset.url
+            image_orientation = entry.cover_media_asset.orientation or "landscape"
+            image_alt = entry.cover_media_asset.alt_text or ""
+        elif entry.cover_image:
+            try:
+                image_url = entry.cover_image.url
+            except Exception:
+                image_url = ""
+        elif entry.image_url:
+            image_url = entry.image_url
+
+    save_url = (
+        reverse("list_kit:entry_edit", args=[col.id, entry.id])
+        if entry
+        else reverse("list_kit:entry_add", args=[col.id])
+    )
+    live_url = ""
+    if entry and entry.visibility == "public":
+        try:
+            if tpl.content_type == "news" and entry.slug:
+                live_url = reverse("site_kit:news_detail", args=[entry.slug])
+            else:
+                live_url = reverse("site_kit:collection_entry_detail", args=[entry.id])
+        except Exception:
+            live_url = ""
+
+    default_visibility = entry.visibility if entry else ("public" if col.is_public else "draft")
+    return render(request, "list_kit/entry_editor.html", {
+        "collection": col,
+        "template": tpl,
+        "entry": entry,
+        "statuses": statuses,
+        "masterdata": masterdata,
+        "save_url": save_url,
+        "live_url": live_url,
+        "back_url": reverse("list_kit:collection_detail", args=[col.id]),
+        "image_url": image_url,
+        "image_orientation": image_orientation,
+        "image_alt": image_alt,
+        "initial_asset_json": json.dumps(initial_asset) if initial_asset else "null",
+        "default_visibility": default_visibility,
+        "is_published": default_visibility == "public",
+    })
 
 
 @login_required

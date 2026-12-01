@@ -89,12 +89,39 @@
                         </div>
                     </div>
                     <div class="border rounded-3 p-3 bg-body-tertiary">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                             <span class="small fw-semibold text-muted"><i class="bi bi-display me-1"></i>Ergebnis-Vorschau</span>
-                            <span class="small text-muted" id="lk-preview-meta"></span>
+                            <div class="d-flex flex-wrap align-items-center gap-1">
+                                <div class="btn-group btn-group-sm" role="group" aria-label="Vorschau-Größe">
+                                    <button type="button" class="btn btn-outline-secondary py-0 px-1 lk-prev-size" data-prev-size="xs" title="XS (WebP sm)">XS</button>
+                                    <button type="button" class="btn btn-outline-secondary py-0 px-1 lk-prev-size" data-prev-size="s" title="S (WebP sm)">S</button>
+                                    <button type="button" class="btn btn-primary py-0 px-1 lk-prev-size" data-prev-size="m" title="M (WebP md)">M</button>
+                                    <button type="button" class="btn btn-outline-secondary py-0 px-1 lk-prev-size" data-prev-size="l" title="L (WebP md)">L</button>
+                                    <button type="button" class="btn btn-outline-secondary py-0 px-1 lk-prev-size" data-prev-size="xl" title="XL (WebP lg)">XL</button>
+                                </div>
+                                <span class="small text-muted ms-1" id="lk-preview-meta"></span>
+                            </div>
                         </div>
-                        <div id="lk-live-render"></div>
+                        <div class="ds-cte-card-frame mx-auto" id="lk-live-render-frame" data-card-size="m">
+                            <div id="lk-live-render"></div>
+                        </div>
                     </div>
+                    <script>
+                    (function () {
+                        var frame = document.getElementById('lk-live-render-frame');
+                        if (!frame) return;
+                        document.querySelectorAll('.lk-prev-size').forEach(function (btn) {
+                            btn.addEventListener('click', function () {
+                                var sz = btn.dataset.prevSize || 'm';
+                                frame.dataset.cardSize = sz;
+                                document.querySelectorAll('.lk-prev-size').forEach(function (b) {
+                                    b.classList.toggle('btn-primary', b === btn);
+                                    b.classList.toggle('btn-outline-secondary', b !== btn);
+                                });
+                            });
+                        });
+                    })();
+                    </script>
                 </div>
             </div>
         </div>
