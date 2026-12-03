@@ -729,7 +729,7 @@
             inventory: ['Beamer Epson EB-X', 'Staffelei Buche groß', 'Moderationskoffer', 'Stehtisch Set (4x)'],
             photo_gallery: ['Vernissage 2026', 'Sommerfest Impressionen', 'Workshop Keramik', 'Ausstellungsraum'],
         };
-        const samples = sampleMap[ctypeVal] || ['Sommerfest im Garten', 'Jahresplanung 2026', 'Materialbestellung', 'Vorstandssitzung'];
+        const samples = sampleMap[ctypeVal] || ['Sommerfest im Garten', 'Jahresplanung 2026', 'Materialbestellung', '{% if ds_is_npo_profile %}Vorstandssitzung{% else %}Team-Meeting{% endif %}'];
         const pad = compact ? 'p-2' : 'p-3';
         const colMap = { '1/4': 'col-3', '1/3': 'col-4', '1/2': 'col-6', '3/4': 'col-9', 'hero': 'col-12' };
         const colCls = colMap[width] || 'col-4';

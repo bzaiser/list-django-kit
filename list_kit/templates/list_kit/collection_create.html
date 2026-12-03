@@ -29,7 +29,7 @@
     <div class="card-footer p-3 p-md-4 d-flex flex-column flex-md-row align-items-stretch align-items-md-end gap-3">
         <div class="flex-grow-1">
             <label class="form-label fw-semibold mb-1">2. Name der Sammlung</label>
-            <input type="text" name="title" class="form-control" placeholder="z.B. Vereins-News 2026" required>
+            <input type="text" name="title" class="form-control" placeholder="{% if ds_is_npo_profile %}z.B. Vereins-News 2026{% else %}z.B. Aktuelles 2026{% endif %}" required>
         </div>
         <div class="ds-risk-public mb-2">
             <div class="form-check m-0">

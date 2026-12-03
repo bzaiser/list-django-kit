@@ -47,7 +47,7 @@
     </li>
     <li class="nav-item">
         <a href="?vis=club" class="nav-link py-1 px-3 rounded-pill {% if vis_filter == 'club' %}active{% else %}bg-body-secondary text-body{% endif %}">
-            <i class="bi bi-people me-1"></i>Vereins-Galerie (Mitglieder)
+            <i class="bi bi-people me-1"></i>{% if ds_is_npo_profile %}Vereins-Galerie (Mitglieder){% else %}Interne Galerie{% endif %}
         </a>
     </li>
 </ul>

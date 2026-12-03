@@ -60,7 +60,7 @@
                         <textarea name="description" id="lk-f-desc" rows="2" class="form-control form-control-sm" placeholder="z. B. Hiermit beantrage ich die Aufnahme in den [[ORG_NAME]].">{{ tpl.description|default:'' }}</textarea>
                         <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
                             <span class="small text-muted me-1">Platzhalter einfügen:</span>
-                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 lk-ins-ph" data-ph="[[ORG_NAME]]">+ Vereinsname</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 lk-ins-ph" data-ph="[[ORG_NAME]]">+ {% if ds_is_npo_profile %}Vereinsname{% else %}Organisationsname{% endif %}</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 lk-ins-ph" data-ph="[[ORG_ADDRESS]]">+ Adresse</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 lk-ins-ph" data-ph="[[ORG_EMAIL]]">+ E-Mail</button>
                         </div>
@@ -178,7 +178,7 @@
 
     function resolvePlaceholders(txt) {
         return String(txt || '')
-            .replace(/\[\[ORG_NAME\]\]|\{\{\s*(?:vereinsname|organisationsname)\s*\}\}/g, "{{ ds_branding.org_name|default:'Unser Verein'|escapejs }}")
+            .replace(/\[\[ORG_NAME\]\]|\{\{\s*(?:vereinsname|organisationsname)\s*\}\}/g, "{{ ds_branding.org_name|default:'Unsere Organisation'|escapejs }}")
             .replace(/\[\[ORG_ADDRESS\]\]|\{\{\s*adresse\s*\}\}/g, "{{ ds_branding.address|default:''|escapejs }}")
             .replace(/\[\[ORG_EMAIL\]\]|\{\{\s*email\s*\}\}/g, "{{ ds_branding.email|default:''|escapejs }}");
     }
