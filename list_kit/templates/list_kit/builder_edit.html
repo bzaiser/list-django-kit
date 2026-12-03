@@ -263,6 +263,10 @@
                             <label class="form-check-label small" for="lk-show-creator">Ersteller zeigen</label>
                         </div>
                         <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" name="ui_show_date" id="lk-show-date" {% if ui_style.show_date %}checked{% endif %}>
+                            <label class="form-check-label small" for="lk-show-date">Erstellungsdatum zeigen</label>
+                        </div>
+                        <div class="form-check form-switch mb-0">
                             <input class="form-check-input" type="checkbox" name="ui_cover_full_footer" id="lk-cover-full-footer" {% if ui_style.cover_image.full_footer %}checked{% endif %}>
                             <label class="form-check-label small" for="lk-cover-full-footer">Extra Zeile für Fußzeile (volle Breite)</label>
                         </div>

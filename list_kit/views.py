@@ -1417,6 +1417,7 @@ def builder_edit_view(request, pk=None):
             "cover_image": cover_cfg,
             "density": density,
             "show_creator": request.POST.get("ui_show_creator") == "on",
+            "show_date": request.POST.get("ui_show_date") == "on",
             "genre": genre,
             "card_layout": card_layout,
             "pdf": pdf_cfg,
@@ -1449,6 +1450,7 @@ def builder_edit_view(request, pk=None):
         "card_width": "1/3",
         "density": "normal",
         "show_creator": True,
+        "show_date": False,
         "genre": "",
         "card_layout": None,
     }

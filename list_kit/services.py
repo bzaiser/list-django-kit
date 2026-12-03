@@ -414,8 +414,8 @@ def get_published_entries(content_type: str | None = None, collection_slug: str 
     """Return currently published public Entry objects across public collections."""
     now = timezone.now()
     qs = (
-        Entry.objects.select_related("collection", "collection__template", "created_by")
-        .prefetch_related("images")
+        Entry.objects.select_related("collection", "collection__template", "created_by", "cover_media_asset")
+        .prefetch_related("images__media_asset")
         .filter(collection__is_public=True, visibility="public")
         .filter(Q(publish_at__isnull=True) | Q(publish_at__lte=now))
         .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
@@ -434,8 +434,8 @@ def get_archived_entries(content_type: str | None = "news", year: int | None = N
     """Return expired/archived public Entry objects across public collections."""
     now = timezone.now()
     qs = (
-        Entry.objects.select_related("collection", "collection__template", "created_by")
-        .prefetch_related("images")
+        Entry.objects.select_related("collection", "collection__template", "created_by", "cover_media_asset")
+        .prefetch_related("images__media_asset")
         .filter(collection__is_public=True, visibility="public", expires_at__isnull=False, expires_at__lte=now)
     )
     if content_type:
@@ -557,7 +557,7 @@ def get_gallery_photos(collection_slug: str | None = None, limit: int = 60) -> l
     from .models import EntryImage
 
     qs = (
-        EntryImage.objects.select_related("entry", "entry__collection")
+        EntryImage.objects.select_related("entry", "entry__collection", "media_asset")
         .filter(entry__collection__is_public=True, entry__visibility="public")
         .order_by("-entry__is_pinned", "-entry__created_at", "id")
     )
@@ -565,10 +565,7 @@ def get_gallery_photos(collection_slug: str | None = None, limit: int = 60) -> l
         qs = qs.filter(entry__collection__slug=collection_slug)
     photos = []
     for img in qs[:limit]:
-        try:
-            url = img.image.url
-        except Exception:
-            url = ""
+        url = img.resolved_url
         if not url:
             continue
         photos.append({

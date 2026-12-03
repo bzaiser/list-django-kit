@@ -89,7 +89,15 @@
                         {% endif %}
                         {% endwith %}
                     {% endif %}
-                    {% if pdf_cfg.include_photos and template.use_image %}
+                    {% if pdf_cfg.include_photos %}
+                        {% if template.use_cover_image and entry.resolved_cover_url %}
+                        <div class="photo-strip">
+                            <div class="photo-box">
+                                <img src="{{ entry.resolved_cover_url }}" alt="{{ entry.title }}">
+                            </div>
+                        </div>
+                        {% endif %}
+                        {% if template.use_image %}
                         {% with photos=entry.get_all_photos %}
                         {% if photos %}
                         <div class="photo-strip">
@@ -106,6 +114,7 @@
                         </div>
                         {% endif %}
                         {% endwith %}
+                        {% endif %}
                     {% endif %}
                 </td>
                 {% if template.use_amount %}<td>{% if entry.amount_value is not None %}{{ entry.amount_value|floatformat:"-2" }} {{ entry.amount_unit }}{% else %}-{% endif %}</td>{% endif %}

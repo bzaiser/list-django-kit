@@ -241,6 +241,9 @@
                             {% if template.use_price and entry.price %}<span class="badge bg-body-secondary text-body border">{{ entry.price }} €</span>{% endif %}
                             {% if template.use_amount and entry.amount_value is not None %}<span class="badge text-bg-secondary">{{ entry.amount_value|floatformat:"-2" }} {{ entry.amount_unit }}</span>{% endif %}
                         {% endif %}
+                        {% if ui.show_date %}
+                            <span class="small text-muted"><i class="bi bi-calendar3 me-1"></i>{{ entry.created_at|date:"d.m.Y" }}</span>
+                        {% endif %}
                         {% if ui.show_creator is not False and entry.created_by %}
                             <span class="small text-muted"><i class="bi bi-person me-1"></i>{{ entry.created_by.get_full_name|default:entry.created_by.username }}</span>
                         {% endif %}

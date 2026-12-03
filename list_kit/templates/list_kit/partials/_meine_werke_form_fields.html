@@ -35,8 +35,8 @@
 </div>
 <div class="border rounded-3 p-3 bg-body-tertiary">
     <label class="form-label fw-semibold"><i class="bi bi-image me-1"></i>Titelbild (Hauptbild)</label>
-    {% if entry and entry.cover_image %}
-    <div class="mb-2"><img src="{{ entry.cover_image.url }}" class="rounded-2 object-fit-cover" style="max-height:120px;" alt=""></div>
+    {% if entry and entry.resolved_cover_url %}
+    <div class="mb-2"><img src="{{ entry.resolved_cover_url }}" class="rounded-2 object-fit-cover" style="max-height:120px;" alt=""></div>
     {% endif %}
     <input type="file" name="cover_image" accept="image/jpeg,image/png,image/webp" class="form-control form-control-sm"
            data-mw-validate-size="10485760" data-mw-validate-types="image/jpeg,image/png,image/webp">

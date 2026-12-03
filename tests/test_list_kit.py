@@ -841,6 +841,23 @@ class ListKitTests(TestCase):
         dup = col.entries.exclude(pk=e1.id).get(title__startswith="Moodstickzz")
         self.assertEqual(dup.cover_media_asset_id, asset.id)
 
+        # get_gallery_photos resolves EntryImage.media_asset
+        from list_kit.services import get_gallery_photos
+        gal_photos = get_gallery_photos(collection_slug=col.slug)
+        self.assertTrue(any(p["url"] == gal_asset.url for p in gal_photos))
+
+        # Optional show_date flag in builder_edit & collection_detail
+        self.assertFalse(tpl.get_ui_style().get("show_date"))
+        res_save = self.client.post(
+            reverse("list_kit:builder_edit", args=[tpl.id]),
+            {"name": tpl.name, "ui_show_date": "on"},
+        )
+        self.assertEqual(res_save.status_code, 302)
+        tpl.refresh_from_db()
+        self.assertTrue(tpl.get_ui_style().get("show_date"))
+        res_with_date = self.client.get(reverse("list_kit:collection_detail", args=[col.id]))
+        self.assertContains(res_with_date, e1.created_at.strftime("%d.%m.%Y"))
+
 
 if __name__ == "__main__":
     import unittest

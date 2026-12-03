@@ -12,7 +12,7 @@
   <div class="muted">{{ org_name }} · PRESSEMITTEILUNG · {{ entry.publish_at|default:entry.created_at|date:"d.m.Y" }}</div>
   <h1>{{ entry.title }}</h1>
   <div>{{ entry.notes|safe }}</div>
-  {% if entry.image_url %}<p class="muted">Pressefoto-URL: {{ entry.image_url }}</p>{% endif %}
+  {% if entry.resolved_primary_image_url %}<p class="muted">Pressefoto-URL: {{ entry.resolved_primary_image_url }}</p>{% endif %}
   <hr>
   <div class="muted">Pressekontakt: {{ org_name }}{% if contact_email %} · {{ contact_email }}{% endif %}</div>
 </body>

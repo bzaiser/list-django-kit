@@ -69,6 +69,7 @@ class ListTemplate(models.Model):
             "card_width": "1/3",
             "density": "normal",
             "show_creator": True,
+            "show_date": False,
             "genre": "",
             "card_layout": None,
         }
