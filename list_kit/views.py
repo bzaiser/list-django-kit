@@ -217,8 +217,8 @@ def collection_detail_view(request, pk):
     if sort_by not in sort_map:
         sort_by = "position"
     entries_qs = (
-        col.entries.select_related("created_by")
-        .prefetch_related("images", "documents")
+        col.entries.select_related("created_by", "cover_media_asset")
+        .prefetch_related("images__media_asset", "documents")
         .order_by(*sort_map[sort_by])
     )
     if not can_edit:
@@ -850,6 +850,7 @@ def entry_duplicate_view(request, pk, entry_id):
         url_label=src.url_label,
         location=src.location,
         image_url=src.image_url,
+        cover_media_asset=src.cover_media_asset,
         category_id=src.category_id,
         category_label=src.category_label,
         master_status_id=src.master_status_id,
@@ -870,14 +871,22 @@ def entry_duplicate_view(request, pk, entry_id):
             pass
     for img in src.images.all():
         try:
-            with img.image.open("rb") as fh:
-                name = (img.image.name or "photo.jpg").rsplit("/", 1)[-1]
+            if img.media_asset_id:
                 EntryImage.objects.create(
                     entry=dup,
-                    image=ContentFile(fh.read(), name=name),
+                    media_asset=img.media_asset,
                     caption=img.caption,
                     is_checked=False,
                 )
+            elif img.image:
+                with img.image.open("rb") as fh:
+                    name = (img.image.name or "photo.jpg").rsplit("/", 1)[-1]
+                    EntryImage.objects.create(
+                        entry=dup,
+                        image=ContentFile(fh.read(), name=name),
+                        caption=img.caption,
+                        is_checked=False,
+                    )
         except Exception:
             pass
     for doc in src.documents.all():

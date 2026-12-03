@@ -110,18 +110,19 @@
                     </form>
                     {% endif %}
                     <div class="flex-grow-1 min-w-0">
-                        {% if template.use_cover_image and entry.cover_image %}
-                        {% with ccfg=ui.cover_image pos=ui.cover_image.position|default:"middle-left" %}
+                        {% with cov_url=entry.resolved_primary_image_url %}
+                        {% if cov_url %}
+                        {% with ccfg=ui.cover_image pos=ui.cover_image.position|default:"middle-right" %}
                         {% if ccfg.wrap and pos == 'middle-left' or ccfg.wrap and pos == 'left' or ccfg.wrap and pos == 'middle-right' or ccfg.wrap and pos == 'right' %}
                         <div class="clearfix">
-                            <img src="{{ entry.cover_image.url }}" alt="{{ entry.title }}"
+                            <img src="{{ cov_url }}" alt="{{ entry.title }}" loading="lazy" decoding="async"
                                  class="{% if ccfg.fit == 'contain' %}object-fit-contain bg-body-tertiary{% else %}object-fit-cover{% endif %} shadow-sm mb-2 {% if pos == 'middle-right' or pos == 'right' %}float-md-end ms-md-3{% else %}float-md-start me-md-3{% endif %} {% if ccfg.shape == 'circle' %}rounded-circle{% elif ccfg.shape == 'square' %}rounded-0{% else %}rounded-3{% endif %}"
                                  style="width:{% if ccfg.size == 'xs' %}56px{% elif ccfg.size == 'sm' %}84px{% elif ccfg.size == 'lg' %}180px{% elif ccfg.size == 'xl' %}240px{% elif ccfg.size == 'full' %}100%{% else %}128px{% endif %};{% if ccfg.aspect == 'landscape' %}aspect-ratio:16/9;{% elif ccfg.aspect == 'portrait' %}aspect-ratio:3/4;{% elif ccfg.aspect == 'square' or ccfg.shape == 'circle' %}aspect-ratio:1/1;{% endif %}">
                             <div>
                         {% else %}
                         <div class="d-flex gap-3 {% if pos == 'middle-right' or pos == 'right' %}flex-column flex-sm-row-reverse align-items-sm-start{% elif pos == 'top-left' or pos == 'top-center' or pos == 'top-right' or pos == 'top' or pos == 'middle-center' %}flex-column{% elif pos == 'bottom-left' or pos == 'bottom-center' or pos == 'bottom-right' or pos == 'bottom' %}flex-column-reverse{% else %}flex-column flex-sm-row align-items-sm-start{% endif %}">
                             <div class="flex-shrink-0 {% if pos == 'top-left' or pos == 'bottom-left' %}text-start{% elif pos == 'top-right' or pos == 'bottom-right' %}text-end{% elif pos == 'top-center' or pos == 'top' or pos == 'bottom-center' or pos == 'bottom' or pos == 'middle-center' %}text-center{% endif %}">
-                                <img src="{{ entry.cover_image.url }}" alt="{{ entry.title }}"
+                                <img src="{{ cov_url }}" alt="{{ entry.title }}" loading="lazy" decoding="async"
                                      class="{% if ccfg.fit == 'contain' %}object-fit-contain bg-body-tertiary{% else %}object-fit-cover{% endif %} shadow-sm {% if ccfg.shape == 'circle' %}rounded-circle{% elif ccfg.shape == 'square' %}rounded-0{% else %}rounded-3{% endif %}"
                                      style="{% if pos == 'top-left' or pos == 'top-center' or pos == 'top-right' or pos == 'top' or pos == 'bottom-left' or pos == 'bottom-center' or pos == 'bottom-right' or pos == 'bottom' or pos == 'middle-center' %}{% if ccfg.size == 'full' %}width:100%;max-height:280px;{% else %}max-width:100%;max-height:{% if ccfg.size == 'xs' %}110px{% elif ccfg.size == 'sm' %}160px{% elif ccfg.size == 'lg' %}300px{% elif ccfg.size == 'xl' %}380px{% else %}220px{% endif %};{% endif %}{% else %}width:{% if ccfg.size == 'xs' %}56px{% elif ccfg.size == 'sm' %}84px{% elif ccfg.size == 'lg' %}180px{% elif ccfg.size == 'xl' %}240px{% elif ccfg.size == 'full' %}50%{% else %}128px{% endif %};{% endif %}{% if ccfg.aspect == 'landscape' %}aspect-ratio:16/9;{% elif ccfg.aspect == 'portrait' %}aspect-ratio:3/4;{% elif ccfg.aspect == 'square' or ccfg.shape == 'circle' %}aspect-ratio:1/1;{% endif %}">
                             </div>
@@ -182,6 +183,9 @@
                                     {% include "list_kit/partials/_entry_field.html" with field_key=fk %}
                                 {% endfor %}
                             </div>
+                            {% if template.use_subtitle and entry.resolved_subtitle and 'use_subtitle' not in ui.card_layout.header and 'use_subtitle' not in ui.card_layout.body and 'use_subtitle' not in ui.card_layout.footer %}
+                            <div class="small fw-medium text-body-secondary mt-1 text-break">{{ entry.resolved_subtitle }}</div>
+                            {% endif %}
                             {% if ui.card_layout.body %}
                             <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
                                 {% for fk in ui.card_layout.body %}
@@ -217,7 +221,8 @@
                             {% endif %}
                             {% include "list_kit/partials/_gallery_link_block.html" %}
                         {% endif %}
-                        {% if template.use_cover_image and entry.cover_image %}</div></div>{% endif %}
+                        {% if cov_url %}</div></div>{% endif %}
+                        {% endwith %}
                     </div>
                 </div>
                 <div class="d-flex align-items-center justify-content-between gap-2 border-top pt-2">

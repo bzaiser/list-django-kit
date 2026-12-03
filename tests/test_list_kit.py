@@ -792,6 +792,55 @@ class ListKitTests(TestCase):
         self.assertEqual(len(host_entry.linked_galleries), 1)
         self.assertEqual(len(host_entry.linked_galleries[0]["photos"]), 1)
 
+    def test_collection_detail_renders_cover_media_asset_and_gallery_fallback(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from design_studio.models import MediaAsset
+        from list_kit.models import EntryImage
+
+        self.client.force_login(self.staff)
+        tpl = ListTemplate.objects.create(
+            name="KosmosTpl",
+            slug="kosmos-media-tpl",
+            use_cover_image=True,
+            use_subtitle=True,
+            use_image=True,
+        )
+        col = Collection.objects.create(title="Kosmos", slug="kosmos-media-col", template=tpl, owner=self.staff, is_public=True)
+        asset = MediaAsset.objects.create(
+            title="Moodstickzz Cover",
+            file=SimpleUploadedFile("moodstickzz_cover.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 32, content_type="image/png"),
+        )
+        e1 = Entry.objects.create(
+            collection=col,
+            title="Moodstickzz",
+            subtitle="Wellbeing & Sensorik",
+            notes="Verbinde Düfte mit Musik.",
+            cover_media_asset=asset,
+            visibility="public",
+        )
+        gal_asset = MediaAsset.objects.create(
+            title="Gallery Only",
+            file=SimpleUploadedFile("gallery_only.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 32, content_type="image/png"),
+        )
+        e2 = Entry.objects.create(collection=col, title="Galerie-Fallback", visibility="public")
+        EntryImage.objects.create(entry=e2, media_asset=gal_asset, caption="Foto 1")
+
+        self.assertEqual(e1.resolved_primary_image_url, asset.url)
+        self.assertEqual(e1.resolved_primary_media_asset, asset)
+        self.assertEqual(e2.resolved_primary_image_url, gal_asset.url)
+        self.assertEqual(e2.resolved_primary_media_asset, gal_asset)
+
+        res = self.client.get(reverse("list_kit:collection_detail", args=[col.id]))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, asset.url)
+        self.assertContains(res, gal_asset.url)
+
+        # Duplicating preserves cover_media_asset and EntryImage.media_asset
+        dup_res = self.client.post(reverse("list_kit:entry_duplicate", args=[col.id, e1.id]))
+        self.assertEqual(dup_res.status_code, 302)
+        dup = col.entries.exclude(pk=e1.id).get(title__startswith="Moodstickzz")
+        self.assertEqual(dup.cover_media_asset_id, asset.id)
+
 
 if __name__ == "__main__":
     import unittest

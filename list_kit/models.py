@@ -262,6 +262,33 @@ class Entry(models.Model):
                 pass
         return (self.image_url or "").strip()
 
+    @property
+    def resolved_primary_media_asset(self):
+        if self.cover_media_asset_id:
+            try:
+                if self.cover_media_asset and self.cover_media_asset.url:
+                    return self.cover_media_asset
+            except Exception:
+                pass
+        first_img = self.images.first()
+        if first_img and first_img.media_asset_id:
+            try:
+                if first_img.media_asset and first_img.media_asset.url:
+                    return first_img.media_asset
+            except Exception:
+                pass
+        return None
+
+    @property
+    def resolved_primary_image_url(self) -> str:
+        cov = self.resolved_cover_url
+        if cov:
+            return cov
+        first_img = self.images.first()
+        if first_img:
+            return first_img.resolved_url
+        return ""
+
     def get_all_photos(self) -> list[dict]:
         photos = []
         if self.image_url:
