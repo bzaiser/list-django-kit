@@ -926,6 +926,14 @@ class ListKitTests(TestCase):
         self.assertNotIn("Geheimer Zusatz", cards_html)
         self.assertIn("Sichtbarer Text", cards_html)
 
+        # Even if both use_notes and use_rich_notes + legacy card_layout are set, notes render ONCE (never duplicated)
+        tpl.use_rich_notes = True
+        tpl.ui_style_json = {**(tpl.ui_style_json or {}), "card_layout": {"header": [], "body": ["use_notes", "use_rich_notes"], "footer": [], "hidden": []}}
+        tpl.save(update_fields=["use_rich_notes", "ui_style_json"])
+        res_dedup = self.client.get(reverse("list_kit:collection_detail", args=[col.id]))
+        dedup_cards = res_dedup.content.decode("utf-8").split('id="newEntryModal"')[0]
+        self.assertEqual(dedup_cards.count("Sichtbarer Text"), 1)
+
 
 if __name__ == "__main__":
     import unittest

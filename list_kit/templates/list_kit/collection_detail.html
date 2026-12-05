@@ -170,57 +170,85 @@
                                 </div>
                             </div>
                             {% endif %}
-                        {% elif ui.card_layout %}
-                            <div class="d-flex flex-wrap align-items-center gap-2">
-                                <strong class="text-break">{{ entry.title }}</strong>
-                                {% if template.use_status %}
-                                    <span class="badge {% if template.content_type == 'form_inbox' %}{% if entry.status == 'Bestätigt' %}text-bg-primary{% elif entry.status == 'Teilgenommen' %}text-bg-success{% elif entry.status == 'Abgesagt' or entry.status == 'Abgelehnt' %}text-bg-danger{% else %}text-bg-warning{% endif %}{% else %}text-bg-info{% endif %}">{{ entry.status }}</span>
-                                {% endif %}
-                                {% if template.content_type == 'form_inbox' and entry.custom_data_json.is_paid %}
-                                    <span class="badge text-bg-success"><i class="bi bi-check-lg me-1"></i>Bezahlt</span>
-                                {% endif %}
-                                {% for fk in ui.card_layout.header %}
-                                    {% include "list_kit/partials/_entry_field.html" with field_key=fk %}
-                                {% endfor %}
-                            </div>
-                            {% if template.use_subtitle and entry.resolved_subtitle and 'subtitle' not in internal_hidden and 'use_subtitle' not in ui.card_layout.header and 'use_subtitle' not in ui.card_layout.body and 'use_subtitle' not in ui.card_layout.footer %}
-                            <div class="small fw-medium text-body-secondary mt-1 text-break">{{ entry.resolved_subtitle }}</div>
-                            {% endif %}
-                            {% if ui.card_layout.body %}
-                            <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
-                                {% for fk in ui.card_layout.body %}
-                                    {% include "list_kit/partials/_entry_field.html" with field_key=fk %}
-                                {% endfor %}
-                            </div>
-                            {% endif %}
-                            {% include "list_kit/partials/_gallery_link_block.html" %}
                         {% else %}
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <strong class="text-break">{{ entry.title }}</strong>
                                 {% if template.use_status %}
-                                    <span class="badge {% if template.content_type == 'form_inbox' %}{% if entry.status == 'Bestätigt' %}text-bg-primary{% elif entry.status == 'Teilgenommen' %}text-bg-success{% elif entry.status == 'Abgesagt' or entry.status == 'Abgelehnt' %}text-bg-danger{% else %}text-bg-warning{% endif %}{% else %}text-bg-info{% endif %}">{{ entry.status }}</span>
-                                {% endif %}
-                                {% if template.content_type == 'form_inbox' and entry.custom_data_json.is_paid %}
-                                    <span class="badge text-bg-success"><i class="bi bi-check-lg me-1"></i>Bezahlt</span>
+                                    <span class="badge text-bg-info">{{ entry.status }}</span>
                                 {% endif %}
                                 <span class="badge bg-body-secondary text-body border">{{ entry.get_visibility_display }}</span>
                             </div>
-                            {% if template.use_subtitle and entry.resolved_subtitle and 'subtitle' not in internal_hidden %}<div class="small fw-medium text-body-secondary mt-1 text-break">{{ entry.resolved_subtitle }}</div>{% endif %}
-                            {% if entry.notes and 'notes' not in internal_hidden %}<p class="small text-muted mb-0 mt-1 text-break">{{ entry.notes|truncatechars:140 }}</p>{% endif %}
-                            {% if custom_display %}
-                            <div class="d-flex flex-wrap gap-1 mt-1">
+                            {% if template.use_subtitle and entry.resolved_subtitle and 'subtitle' not in internal_hidden %}
+                            <div class="small fw-medium text-body-secondary mt-1 text-break">{{ entry.resolved_subtitle }}</div>
+                            {% endif %}
+                            {% if entry.notes and 'notes' not in internal_hidden %}
+                            <p class="small text-muted mb-0 mt-1 text-break">{{ entry.notes|striptags|truncatechars:160 }}</p>
+                            {% endif %}
+                            <div class="d-flex flex-wrap align-items-center gap-1 mt-2">
+                                {% if template.use_start_date and entry.start_date and 'start_date' not in internal_hidden %}
+                                    <span class="badge text-bg-secondary"><i class="bi bi-calendar-event me-1"></i>{{ entry.start_date|date:"d.m.Y H:i" }}</span>
+                                {% endif %}
+                                {% if template.use_end_date and entry.end_date and 'end_date' not in internal_hidden %}
+                                    <span class="badge text-bg-secondary"><i class="bi bi-flag me-1"></i>{{ entry.end_date|date:"d.m.Y H:i" }}</span>
+                                {% endif %}
+                                {% if template.use_reminder and entry.reminder_at %}
+                                    <span class="badge text-bg-warning"><i class="bi bi-alarm me-1"></i>{{ entry.reminder_at|date:"d.m.Y H:i" }}</span>
+                                {% endif %}
+                                {% if template.use_category and entry.category_label and 'category' not in internal_hidden %}
+                                    <span class="badge bg-primary-subtle text-primary-emphasis border"><i class="bi bi-folder2-open me-1"></i>{{ entry.category_label }}</span>
+                                {% endif %}
+                                {% if template.use_master_status and entry.master_status_label and 'master_status' not in internal_hidden %}
+                                    <span class="badge bg-info-subtle text-info-emphasis border"><i class="bi bi-bookmark-check me-1"></i>{{ entry.master_status_label }}</span>
+                                {% endif %}
+                                {% if template.use_location and entry.location and 'location' not in internal_hidden %}
+                                    <span class="badge bg-body-secondary text-body border"><i class="bi bi-geo-alt me-1"></i>{{ entry.location }}</span>
+                                {% endif %}
+                                {% if template.use_price and entry.price is not None and 'price' not in internal_hidden %}
+                                    <span class="badge bg-body-secondary text-body border">{{ entry.price }} €</span>
+                                {% endif %}
+                                {% if template.use_amount and entry.amount_value is not None and 'amount' not in internal_hidden %}
+                                    <span class="badge text-bg-secondary">{{ entry.amount_value|floatformat:"-2" }}{% if entry.amount_unit %} {{ entry.amount_unit }}{% endif %}</span>
+                                {% endif %}
+                                {% if template.use_rating and entry.rating and 'rating' not in internal_hidden %}
+                                    <span class="badge text-bg-warning text-dark"><i class="bi bi-star-fill me-1"></i>{{ entry.rating }}/5</span>
+                                {% endif %}
+                                {% if template.use_person and entry.person_label and 'person' not in internal_hidden %}
+                                    <span class="badge bg-body-secondary text-body border"><i class="bi bi-person-badge me-1"></i>{{ entry.person_label }}</span>
+                                {% endif %}
+                                {% if template.use_url and entry.url and 'url' not in internal_hidden %}
+                                    <a href="{{ entry.url }}" {% if entry.is_external_url %}target="_blank" rel="noopener noreferrer"{% endif %} class="btn btn-outline-primary btn-sm rounded-pill py-0 px-2">
+                                        <i class="bi {% if entry.is_external_url %}bi-box-arrow-up-right{% else %}bi-arrow-right{% endif %} me-1"></i>{{ entry.url_label|default:"Link" }}
+                                    </a>
+                                {% endif %}
+                                {% if template.use_document and 'document' not in internal_hidden %}
+                                    {% if entry.linked_document_info %}
+                                    <a href="{{ entry.linked_document_info.url }}" download class="btn btn-outline-secondary btn-sm rounded-pill py-0 px-2"><i class="bi bi-file-earmark-arrow-down me-1"></i>{{ entry.linked_document_info.title }}</a>
+                                    {% endif %}
+                                    {% for doc in entry.documents.all %}
+                                    <a href="{{ doc.file.url }}" download class="btn btn-outline-secondary btn-sm rounded-pill py-0 px-2"><i class="bi bi-file-earmark-arrow-down me-1"></i>{{ doc.filename }}</a>
+                                    {% endfor %}
+                                {% endif %}
                                 {% for cf in custom_display %}
                                     {% with cf_key="cf:"|add:cf.key %}
-                                    {% if cf.show_on_card and cf_key not in internal_hidden %}
-                                    <span class="badge bg-body-secondary text-body border">{{ cf.label }}: <strong>{{ cf.value }}</strong></span>
+                                    {% if cf_key not in internal_hidden %}
+                                        {% if cf.type == 'page_link' or cf.type == 'url' %}
+                                        <a href="{{ cf.value }}" {% if cf.is_external or cf.type == 'url' %}target="_blank" rel="noopener noreferrer"{% endif %} class="btn btn-outline-primary btn-sm rounded-pill py-0 px-2">
+                                            <i class="bi {% if cf.is_external or cf.type == 'url' %}bi-box-arrow-up-right{% else %}bi-arrow-right{% endif %} me-1"></i>{{ cf.label }}
+                                        </a>
+                                        {% elif cf.type == 'wysiwyg' %}
+                                        <span class="small text-muted text-break w-100">{{ cf.value|striptags|truncatechars:120 }}</span>
+                                        {% else %}
+                                        <span class="badge bg-body-secondary text-body border">{{ cf.label }}: <strong>{{ cf.value }}</strong></span>
+                                        {% endif %}
                                     {% endif %}
                                     {% endwith %}
                                 {% endfor %}
                             </div>
-                            {% endif %}
-                            {% if template.use_image %}
+                            {% with entry_photos=entry.get_all_photos %}
+                            {% if template.use_image_checklist or template.use_image and entry_photos|length > 1 or template.use_image and not cov_url and entry_photos %}
                                 {% include "list_kit/partials/_photo_gallery.html" with gallery_suffix="row" %}
                             {% endif %}
+                            {% endwith %}
                             {% include "list_kit/partials/_gallery_link_block.html" %}
                         {% endif %}
                         {% if cov_url %}</div></div>{% endif %}
@@ -235,13 +263,6 @@
                                 <i class="bi bi-card-list me-1"></i>Details ({{ custom_display|length }})
                             </button>
                             {% endif %}
-                        {% elif ui.card_layout %}
-                            {% for fk in ui.card_layout.footer %}
-                                {% include "list_kit/partials/_entry_field.html" with field_key=fk %}
-                            {% endfor %}
-                        {% else %}
-                            {% if template.use_price and entry.price and 'price' not in internal_hidden %}<span class="badge bg-body-secondary text-body border">{{ entry.price }} €</span>{% endif %}
-                            {% if template.use_amount and entry.amount_value is not None and 'amount' not in internal_hidden %}<span class="badge text-bg-secondary">{{ entry.amount_value|floatformat:"-2" }} {{ entry.amount_unit }}</span>{% endif %}
                         {% endif %}
                         {% if ui.show_date %}
                             <span class="small text-muted"><i class="bi bi-calendar3 me-1"></i>{{ entry.created_at|date:"d.m.Y" }}</span>

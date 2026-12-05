@@ -7,11 +7,12 @@
         {% with p=photos.0 %}
         <div class="d-inline-flex flex-column gap-1 border rounded-3 p-2 bg-body-tertiary" style="max-width: 240px;">
             <button type="button"
-                    class="btn p-0 border-0 position-relative rounded-2 overflow-hidden text-start"
+                    class="d-inline-block p-0 border-0 bg-transparent position-relative rounded-2 overflow-hidden text-start"
+                    style="line-height: 0;"
                     onclick="openLkPhotoLightboxFromEl(this, 0)"
                     title="Im Leuchtkasten öffnen">
-                <img src="{{ p.url }}" alt="{{ p.caption|default:entry.title }}" class="img-fluid rounded-2 object-fit-contain bg-dark w-100" style="max-height: 220px;">
-                <span class="position-absolute bottom-0 end-0 m-1 badge bg-dark bg-opacity-75 text-white">
+                <img src="{{ p.url }}" alt="{{ p.caption|default:entry.title }}" class="img-fluid rounded-2 object-fit-contain bg-dark w-100" style="max-height: 200px;">
+                <span class="position-absolute bottom-0 end-0 m-1 badge bg-dark bg-opacity-75 text-white" style="line-height: 1.2;">
                     <i class="bi bi-arrows-fullscreen"></i>
                 </span>
             </button>

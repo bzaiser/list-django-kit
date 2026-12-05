@@ -116,41 +116,6 @@
                             </table>
                         </div>
                     </div>
-
-                    {# 2. Einklappbare Feld-Zonen (Drag & Drop Reihenfolge für interne Liste) #}
-                    <div class="border rounded-3 p-3" id="lk-preview-card">
-                        <div class="d-flex justify-content-between align-items-center gap-2">
-                            <div class="d-flex align-items-center gap-2 min-w-0">
-                                <i class="bi {{ tpl.icon|default:'bi-card-checklist' }} text-primary" id="lk-preview-icon"></i>
-                                <strong id="lk-preview-title" class="text-truncate">{{ tpl.name|default:"Meine Vorlage" }}</strong>
-                                <span class="badge bg-body-secondary text-body border" id="lk-preview-ctype"></span>
-                                <span class="badge text-bg-primary" id="lk-preview-genre" hidden></span>
-                            </div>
-                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2" data-bs-toggle="collapse" data-bs-target="#lk-zones-collapse" aria-expanded="false">
-                                <i class="bi bi-arrows-move me-1"></i>Interne Zonen
-                            </button>
-                        </div>
-                        <div id="lk-zones-collapse" class="collapse border-top pt-2 mt-2">
-                            <div class="d-flex flex-column gap-2">
-                                <div>
-                                    <div class="small text-muted mb-1">Kopfzeile</div>
-                                    <div class="lk-zone d-flex flex-wrap gap-1 p-2 border rounded-2 bg-body-tertiary" data-zone="header"></div>
-                                </div>
-                                <div>
-                                    <div class="small text-muted mb-1">Mitte (Badges &amp; Details)</div>
-                                    <div class="lk-zone d-flex flex-wrap gap-1 p-2 border rounded-2 bg-body-tertiary" data-zone="body"></div>
-                                </div>
-                                <div>
-                                    <div class="small text-muted mb-1">Fußzeile</div>
-                                    <div class="lk-zone d-flex flex-wrap gap-1 p-2 border rounded-2 bg-body-tertiary" data-zone="footer"></div>
-                                </div>
-                                <div>
-                                    <div class="small text-muted mb-1"><i class="bi bi-eye-slash me-1"></i>Nur im Formular (ausgeblendet)</div>
-                                    <div class="lk-zone d-flex flex-wrap gap-1 p-2 border rounded-2 bg-body-secondary opacity-75" data-zone="hidden"></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
                     <script>
                     (function () {
                         var frame = document.getElementById('lk-live-render-frame');
@@ -572,7 +537,7 @@
             inp.value = 'on';
             flagBox.appendChild(inp);
         });
-        document.getElementById('lk-card-layout-input').value = JSON.stringify(cardLayout);
+        document.getElementById('lk-card-layout-input').value = '';
         const fvInp = document.getElementById('lk-field-visibility-input');
         if (fvInp) {
             const outVis = {};
@@ -686,7 +651,7 @@
                 '<input type="text" name="cf_section" class="form-control form-control-sm" placeholder="Abschnitts-Überschrift (optional)" value="' + (cf.section || '').replace(/"/g, '&quot;') + '">' +
                 '</div>' +
                 '<input type="text" name="cf_options" class="form-control form-control-sm mt-1' + (needsOpts ? '' : ' d-none') + '" placeholder="Optionen kommagetrennt (z. B. Allgemein, Ausstellung, Kurs)" value="' + (cf.options || '').replace(/"/g, '&quot;') + '">';
-            wrap.querySelector('input[name="cf_label"]').oninput = function (e) { cf.label = e.target.value; renderZones(); };
+            wrap.querySelector('input[name="cf_label"]').oninput = function (e) { cf.label = e.target.value; renderVisibilityMatrix(); renderLivePreview(); };
             wrap.querySelector('select[name="cf_width"]').onchange = function (e) { cf.width = e.target.value; };
             wrap.querySelector('input[name="cf_section"]').oninput = function (e) { cf.section = e.target.value; };
             const optInp = wrap.querySelector('input[name="cf_options"]');
@@ -955,52 +920,59 @@
             return '<div class="d-flex align-items-start gap-2">' + imgHtml + '<div class="flex-grow-1 min-w-0">' + innerHtml + '</div></div>';
         }
 
+        const intRows = getActiveMatrixRows().filter(r => r.vis.internal);
+        const intHasSub = intRows.some(r => r.ckey === 'subtitle');
+        const intHasNotes = intRows.some(r => r.ckey === 'notes');
+        const intMetaRows = intRows.filter(r => !['subtitle', 'notes'].includes(r.ckey));
+        const intStatusBadge = activeKeys.includes('use_status') ? '<span class="badge text-bg-info">Aktiv</span>' : '';
+
         if (mode === 'cards') {
             const count = width === '1/4' ? 4 : (width === '1/3' ? 3 : 2);
             box.className = 'row g-2';
             box.innerHTML = samples.slice(0, count).map((title, idx) => {
-                const headerChips = renderZonePreviewChips(cardLayout.header, idx, false);
-                const bodyChips = renderZonePreviewChips(cardLayout.body, idx, false);
-                const footerChips = renderZonePreviewChips(cardLayout.footer, idx, false);
+                const metaChips = intMetaRows.map(r => renderRealisticField(r.fid, idx, false)).join('');
                 const mainHtml =
-                    '<div class="d-flex flex-wrap align-items-center gap-1 small"><i class="bi ' + escHtml(iconCls) + ' text-primary"></i><strong>' + title + '</strong>' + headerChips + '</div>' +
-                    (bodyChips ? '<div class="d-flex flex-wrap gap-1 mt-1">' + bodyChips + '</div>' : '');
+                    '<div class="d-flex flex-wrap align-items-center gap-1 small"><i class="bi ' + escHtml(iconCls) + ' text-primary"></i><strong>' + title + '</strong>' + intStatusBadge + '</div>' +
+                    (intHasSub ? '<div class="small fw-medium text-body-secondary mt-1">Kurzer Teaser oder Untertitel</div>' : '') +
+                    (intHasNotes ? '<div class="small text-muted mt-1">Kurzer Auszug aus dem Beitrag …</div>' : '') +
+                    (metaChips ? '<div class="d-flex flex-wrap gap-1 mt-1">' + metaChips + '</div>' : '');
                 return (
                     '<div class="' + colCls + '">' +
                     '<div class="card shadow-sm h-100"><div class="card-body ' + pad + ' d-flex flex-column justify-content-between gap-2">' +
                     wrapWithCover(mainHtml, false) +
-                    ((footerChips || creatorHtml) ? '<div class="d-flex flex-wrap justify-content-between align-items-center gap-1 border-top pt-1">' +
-                        '<div class="d-flex flex-wrap gap-1">' + footerChips + '</div>' + creatorHtml + '</div>' : '') +
+                    (creatorHtml ? '<div class="d-flex flex-wrap justify-content-between align-items-center gap-1 border-top pt-1">' + creatorHtml + '</div>' : '') +
                     '</div></div></div>'
                 );
             }).join('');
         } else if (mode === 'stacked') {
             box.className = 'd-flex flex-column gap-3';
             box.innerHTML = samples.slice(0, 2).map((title, idx) => {
-                const headerChips = renderZonePreviewChips(cardLayout.header, idx, false);
-                const bodyChips = renderZonePreviewChips(cardLayout.body, idx, false);
-                const footerChips = renderZonePreviewChips(cardLayout.footer, idx, false);
+                const metaChips = intMetaRows.map(r => renderRealisticField(r.fid, idx, false)).join('');
                 const mainHtml =
-                    '<div class="d-flex flex-wrap align-items-center gap-2"><i class="bi ' + escHtml(iconCls) + ' text-primary"></i><strong>' + title + '</strong>' + headerChips + '</div>' +
-                    (bodyChips ? '<div class="d-flex flex-wrap gap-1 mt-1">' + bodyChips + '</div>' : '');
+                    '<div class="d-flex flex-wrap align-items-center gap-2"><i class="bi ' + escHtml(iconCls) + ' text-primary"></i><strong>' + title + '</strong>' + intStatusBadge + '</div>' +
+                    (intHasSub ? '<div class="small fw-medium text-body-secondary mt-1">Kurzer Teaser oder Untertitel</div>' : '') +
+                    (intHasNotes ? '<div class="small text-muted mt-1">Kurzer Auszug aus dem Beitrag …</div>' : '') +
+                    (metaChips ? '<div class="d-flex flex-wrap gap-1 mt-1">' + metaChips + '</div>' : '');
                 return (
                     '<div class="card shadow-sm"><div class="card-body ' + pad + ' d-flex flex-column gap-2">' +
                     wrapWithCover(mainHtml, false) +
-                    ((footerChips || creatorHtml) ? '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-top pt-2">' +
-                        '<div class="d-flex flex-wrap gap-1">' + footerChips + '</div>' + creatorHtml + '</div>' : '') +
+                    (creatorHtml ? '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-top pt-2">' + creatorHtml + '</div>' : '') +
                     '</div></div>'
                 );
             }).join('');
         } else {
             box.className = 'd-flex flex-column ' + (compact ? 'gap-1' : 'gap-2');
             box.innerHTML = samples.slice(0, 3).map((title, idx) => {
-                const headerChips = renderZonePreviewChips(cardLayout.header, idx, true);
-                const bodyChips = renderZonePreviewChips(cardLayout.body, idx, true);
-                const footerChips = renderZonePreviewChips(cardLayout.footer, idx, true);
+                const metaChips = intMetaRows.map(r => renderRealisticField(r.fid, idx, true)).join('');
                 return (
                     '<div class="card shadow-sm"><div class="card-body ' + pad + ' d-flex flex-wrap justify-content-between align-items-center gap-2">' +
-                    '<div class="d-flex flex-wrap align-items-center gap-2 small"><i class="bi ' + escHtml(iconCls) + ' text-primary"></i><strong>' + title + '</strong>' + headerChips + bodyChips + '</div>' +
-                    '<div class="d-flex flex-wrap align-items-center gap-1">' + footerChips + creatorHtml + '</div>' +
+                    '<div class="d-flex flex-column gap-1 small min-w-0">' +
+                    '<div class="d-flex flex-wrap align-items-center gap-2"><i class="bi ' + escHtml(iconCls) + ' text-primary"></i><strong>' + title + '</strong>' + intStatusBadge + '</div>' +
+                    (intHasSub ? '<div class="text-body-secondary">Kurzer Teaser oder Untertitel</div>' : '') +
+                    (intHasNotes ? '<div class="text-muted">Kurzer Auszug aus dem Beitrag …</div>' : '') +
+                    (metaChips ? '<div class="d-flex flex-wrap gap-1">' + metaChips + '</div>' : '') +
+                    '</div>' +
+                    '<div class="d-flex flex-wrap align-items-center gap-1">' + creatorHtml + '</div>' +
                     '</div></div>'
                 );
             }).join('');
