@@ -72,10 +72,80 @@ class ListTemplate(models.Model):
             "show_date": False,
             "genre": "",
             "card_layout": None,
+            "field_visibility": {},
         }
         if isinstance(self.ui_style_json, dict):
             defaults.update(self.ui_style_json)
         return defaults
+
+    CANONICAL_FIELD_FLAGS = (
+        ("subtitle", "use_subtitle"),
+        ("notes", "use_notes"),
+        ("start_date", "use_start_date"),
+        ("end_date", "use_end_date"),
+        ("url", "use_url"),
+        ("location", "use_location"),
+        ("category", "use_category"),
+        ("master_status", "use_master_status"),
+        ("price", "use_price"),
+        ("amount", "use_amount"),
+        ("rating", "use_rating"),
+        ("person", "use_person"),
+        ("document", "use_document"),
+    )
+
+    def get_field_visibility(self) -> dict:
+        """Return canonical per-field visibility across internal list, website block, and detail view."""
+        ui = self.get_ui_style()
+        saved = ui.get("field_visibility") if isinstance(ui.get("field_visibility"), dict) else {}
+        card_layout = ui.get("card_layout") if isinstance(ui.get("card_layout"), dict) else {}
+        hidden_internal = set(card_layout.get("hidden") or [])
+        is_faq = self.content_type == "faq"
+        block_defaults = {"subtitle", "notes", "start_date"}
+
+        result = {}
+        for ckey, flag in self.CANONICAL_FIELD_FLAGS:
+            active = bool(getattr(self, flag, False))
+            if ckey == "notes":
+                active = active or bool(getattr(self, "use_rich_notes", False))
+            if not active:
+                continue
+            raw = saved.get(ckey) or saved.get(flag)
+            if isinstance(raw, dict):
+                result[ckey] = {
+                    "internal": bool(raw.get("internal", flag not in hidden_internal)),
+                    "block": bool(raw.get("block", True if is_faq else (ckey in block_defaults))),
+                    "detail": bool(raw.get("detail", True)),
+                }
+            else:
+                result[ckey] = {
+                    "internal": flag not in hidden_internal,
+                    "block": True if is_faq else (ckey in block_defaults),
+                    "detail": True,
+                }
+
+        for cf in (self.custom_fields_json or []):
+            if not isinstance(cf, dict):
+                continue
+            raw_k = str(cf.get("key") or "").strip()
+            if not raw_k:
+                continue
+            ckey = f"cf:{raw_k}"
+            raw = saved.get(ckey)
+            internal_def = (ckey not in hidden_internal) and (cf.get("show_on_card", True) is not False)
+            if isinstance(raw, dict):
+                result[ckey] = {
+                    "internal": bool(raw.get("internal", internal_def)),
+                    "block": bool(raw.get("block", True if is_faq else False)),
+                    "detail": bool(raw.get("detail", True)),
+                }
+            else:
+                result[ckey] = {
+                    "internal": internal_def,
+                    "block": True if is_faq else False,
+                    "detail": True,
+                }
+        return result
 
     def get_effective_statuses(self) -> list[dict]:
         if isinstance(self.allowed_statuses_json, list) and self.allowed_statuses_json:

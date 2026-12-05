@@ -327,6 +327,17 @@ def collection_detail_view(request, pk):
             or bool(cf_keys & {"vorname", "nachname", "absender_name", "name"})
         )
     )
+    fvis = col.template.get_field_visibility()
+    internal_hidden = {k for k, v in fvis.items() if not v.get("internal", True)}
+    if isinstance(ui.get("card_layout"), dict) and internal_hidden:
+        def _is_hidden_fk(fk: str) -> bool:
+            canon = "notes" if fk == "use_rich_notes" else (fk[4:] if fk.startswith("use_") else fk)
+            return canon in internal_hidden
+        ui = dict(ui)
+        ui["card_layout"] = {
+            z: [fk for fk in (ui["card_layout"].get(z) or []) if z == "hidden" or not _is_hidden_fk(fk)]
+            for z in ("header", "body", "footer", "hidden")
+        }
     ctx = {
         "collection": col,
         "template": col.template,
@@ -342,6 +353,7 @@ def collection_detail_view(request, pk):
         "news_archive_count": len(locals().get("archived_news", [])),
         "now": timezone.now(),
         "ui": ui,
+        "internal_hidden": internal_hidden,
         "statuses": col.template.get_effective_statuses(),
         "custom_fields": prepared_custom_fields,
         "masterdata": masterdata,
@@ -1409,6 +1421,25 @@ def builder_edit_view(request, pk=None):
             "full_footer": request.POST.get("ui_cover_full_footer") == "on",
         }
 
+        field_visibility = {}
+        raw_fv = (request.POST.get("ui_field_visibility_json") or "").strip()
+        if raw_fv:
+            try:
+                parsed_fv = json.loads(raw_fv)
+                if isinstance(parsed_fv, dict):
+                    for fk, fval in parsed_fv.items():
+                        fk_clean = str(fk or "").strip()[:80]
+                        if fk_clean.startswith("use_"):
+                            fk_clean = fk_clean[4:]
+                        if fk_clean and isinstance(fval, dict):
+                            field_visibility[fk_clean] = {
+                                "internal": bool(fval.get("internal", True)),
+                                "block": bool(fval.get("block", False)),
+                                "detail": bool(fval.get("detail", True)),
+                            }
+            except (ValueError, TypeError):
+                field_visibility = {}
+
         tpl.ui_style_json = {
             "layout_mode": layout_mode,
             "card_width": card_width,
@@ -1420,6 +1451,7 @@ def builder_edit_view(request, pk=None):
             "show_date": request.POST.get("ui_show_date") == "on",
             "genre": genre,
             "card_layout": card_layout,
+            "field_visibility": field_visibility,
             "pdf": pdf_cfg,
         }
         tpl.save()
@@ -1453,7 +1485,9 @@ def builder_edit_view(request, pk=None):
         "show_date": False,
         "genre": "",
         "card_layout": None,
+        "field_visibility": {},
     }
+    resolved_field_visibility = tpl.get_field_visibility() if tpl else {}
     statuses = tpl.get_effective_statuses() if tpl else [
         {"key": "open", "label": "Offen", "completes": False},
         {"key": "done", "label": "Erledigt", "completes": True},
@@ -1471,6 +1505,7 @@ def builder_edit_view(request, pk=None):
         "statuses_json": json.dumps(statuses),
         "ui_style": ui_style,
         "ui_style_json": json.dumps(ui_style),
+        "field_visibility_json": json.dumps(resolved_field_visibility),
         "content_type_choices": ListTemplate.CONTENT_TYPE_CHOICES,
     })
 

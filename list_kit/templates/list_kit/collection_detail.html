@@ -183,7 +183,7 @@
                                     {% include "list_kit/partials/_entry_field.html" with field_key=fk %}
                                 {% endfor %}
                             </div>
-                            {% if template.use_subtitle and entry.resolved_subtitle and 'use_subtitle' not in ui.card_layout.header and 'use_subtitle' not in ui.card_layout.body and 'use_subtitle' not in ui.card_layout.footer %}
+                            {% if template.use_subtitle and entry.resolved_subtitle and 'subtitle' not in internal_hidden and 'use_subtitle' not in ui.card_layout.header and 'use_subtitle' not in ui.card_layout.body and 'use_subtitle' not in ui.card_layout.footer %}
                             <div class="small fw-medium text-body-secondary mt-1 text-break">{{ entry.resolved_subtitle }}</div>
                             {% endif %}
                             {% if ui.card_layout.body %}
@@ -205,14 +205,16 @@
                                 {% endif %}
                                 <span class="badge bg-body-secondary text-body border">{{ entry.get_visibility_display }}</span>
                             </div>
-                            {% if template.use_subtitle and entry.resolved_subtitle %}<div class="small fw-medium text-body-secondary mt-1 text-break">{{ entry.resolved_subtitle }}</div>{% endif %}
-                            {% if entry.notes %}<p class="small text-muted mb-0 mt-1 text-break">{{ entry.notes|truncatechars:140 }}</p>{% endif %}
+                            {% if template.use_subtitle and entry.resolved_subtitle and 'subtitle' not in internal_hidden %}<div class="small fw-medium text-body-secondary mt-1 text-break">{{ entry.resolved_subtitle }}</div>{% endif %}
+                            {% if entry.notes and 'notes' not in internal_hidden %}<p class="small text-muted mb-0 mt-1 text-break">{{ entry.notes|truncatechars:140 }}</p>{% endif %}
                             {% if custom_display %}
                             <div class="d-flex flex-wrap gap-1 mt-1">
                                 {% for cf in custom_display %}
-                                    {% if cf.show_on_card %}
+                                    {% with cf_key="cf:"|add:cf.key %}
+                                    {% if cf.show_on_card and cf_key not in internal_hidden %}
                                     <span class="badge bg-body-secondary text-body border">{{ cf.label }}: <strong>{{ cf.value }}</strong></span>
                                     {% endif %}
+                                    {% endwith %}
                                 {% endfor %}
                             </div>
                             {% endif %}
@@ -238,8 +240,8 @@
                                 {% include "list_kit/partials/_entry_field.html" with field_key=fk %}
                             {% endfor %}
                         {% else %}
-                            {% if template.use_price and entry.price %}<span class="badge bg-body-secondary text-body border">{{ entry.price }} €</span>{% endif %}
-                            {% if template.use_amount and entry.amount_value is not None %}<span class="badge text-bg-secondary">{{ entry.amount_value|floatformat:"-2" }} {{ entry.amount_unit }}</span>{% endif %}
+                            {% if template.use_price and entry.price and 'price' not in internal_hidden %}<span class="badge bg-body-secondary text-body border">{{ entry.price }} €</span>{% endif %}
+                            {% if template.use_amount and entry.amount_value is not None and 'amount' not in internal_hidden %}<span class="badge text-bg-secondary">{{ entry.amount_value|floatformat:"-2" }} {{ entry.amount_unit }}</span>{% endif %}
                         {% endif %}
                         {% if ui.show_date %}
                             <span class="small text-muted"><i class="bi bi-calendar3 me-1"></i>{{ entry.created_at|date:"d.m.Y" }}</span>

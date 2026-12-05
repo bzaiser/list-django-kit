@@ -858,6 +858,74 @@ class ListKitTests(TestCase):
         res_with_date = self.client.get(reverse("list_kit:collection_detail", args=[col.id]))
         self.assertContains(res_with_date, e1.created_at.strftime("%d.%m.%Y"))
 
+    def test_field_visibility_matrix_defaults_builder_save_and_internal_list(self):
+        self.client.force_login(self.staff)
+        tpl = ListTemplate.objects.create(
+            name="News Matrix",
+            slug="news-matrix",
+            content_type="news",
+            use_subtitle=True,
+            use_notes=True,
+            use_url=True,
+            use_location=True,
+            custom_fields_json=[{"key": "hinweis", "label": "Hinweis", "type": "text", "show_on_card": True}],
+        )
+        vis_def = tpl.get_field_visibility()
+        self.assertEqual(vis_def["subtitle"], {"internal": True, "block": True, "detail": True})
+        self.assertEqual(vis_def["url"], {"internal": True, "block": False, "detail": True})
+        self.assertEqual(vis_def["cf:hinweis"], {"internal": True, "block": False, "detail": True})
+
+        # FAQ defaults to block=True for all active fields
+        faq_tpl = ListTemplate.objects.create(name="FAQ Matrix", slug="faq-matrix", content_type="faq", use_url=True)
+        self.assertTrue(faq_tpl.get_field_visibility()["url"]["block"])
+
+        # Save custom matrix via builder_edit: hide subtitle internally, enable location in block, hide url in detail
+        import json as _json
+        res_post = self.client.post(reverse("list_kit:builder_edit", args=[tpl.id]), {
+            "name": "News Matrix",
+            "content_type": "news",
+            "use_subtitle": "on",
+            "use_notes": "on",
+            "use_url": "on",
+            "use_location": "on",
+            "cf_key": ["hinweis"],
+            "cf_label": ["Hinweis"],
+            "cf_type": ["text"],
+            "cf_options": [""],
+            "cf_zone": ["body"],
+            "cf_show_card": ["1"],
+            "ui_field_visibility_json": _json.dumps({
+                "subtitle": {"internal": False, "block": True, "detail": True},
+                "location": {"internal": True, "block": True, "detail": True},
+                "url": {"internal": True, "block": False, "detail": False},
+                "cf:hinweis": {"internal": False, "block": True, "detail": True},
+            }),
+        })
+        self.assertEqual(res_post.status_code, 302)
+        tpl.refresh_from_db()
+        vis_after = tpl.get_field_visibility()
+        self.assertFalse(vis_after["subtitle"]["internal"])
+        self.assertTrue(vis_after["location"]["block"])
+        self.assertFalse(vis_after["url"]["detail"])
+        self.assertFalse(vis_after["cf:hinweis"]["internal"])
+
+        # Internal collection_detail respects internal=False
+        col = Collection.objects.create(title="Matrix News", slug="matrix-news", template=tpl, owner=self.staff, is_public=True)
+        Entry.objects.create(
+            collection=col,
+            title="Sichtbarkeitstest",
+            subtitle="Versteckter Untertitel",
+            notes="Sichtbarer Text",
+            custom_data_json={"hinweis": "Geheimer Zusatz"},
+            visibility="public",
+        )
+        res_col = self.client.get(reverse("list_kit:collection_detail", args=[col.id]))
+        self.assertEqual(res_col.status_code, 200)
+        cards_html = res_col.content.decode("utf-8").split('id="newEntryModal"')[0]
+        self.assertNotIn("Versteckter Untertitel", cards_html)
+        self.assertNotIn("Geheimer Zusatz", cards_html)
+        self.assertIn("Sichtbarer Text", cards_html)
+
 
 if __name__ == "__main__":
     import unittest
