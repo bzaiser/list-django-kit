@@ -934,6 +934,44 @@ class ListKitTests(TestCase):
         dedup_cards = res_dedup.content.decode("utf-8").split('id="newEntryModal"')[0]
         self.assertEqual(dedup_cards.count("Sichtbarer Text"), 1)
 
+    def test_entry_editor_renders_custom_fields_and_saves_default_url_label(self):
+        self.client.force_login(self.staff)
+        tpl = ListTemplate.objects.create(
+            name="Kosmos Test",
+            slug="kosmos-test",
+            content_type="list",
+            use_url=True,
+            custom_fields_json=[
+                {"key": "demo_link", "label": "Demo ansehen", "type": "page_link", "show_on_card": True},
+            ],
+            ui_style_json={"default_url_label": "Ansehen"},
+        )
+        col = Collection.objects.create(title="Kosmos", slug="kosmos", template=tpl, owner=self.staff, is_public=True)
+        entry = Entry.objects.create(
+            collection=col,
+            title="Moodstickzz",
+            url="https://example.org/app",
+            custom_data_json={"demo_link": "https://example.org/demo"},
+            visibility="public",
+        )
+        res = self.client.get(reverse("list_kit:entry_editor_edit", args=[col.id, entry.id]))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'name="custom_demo_link"')
+        self.assertContains(res, "https://example.org/demo")
+        self.assertContains(res, 'placeholder="Ansehen"')
+
+        res_save = self.client.post(reverse("list_kit:entry_edit", args=[col.id, entry.id]), {
+            "title": "Moodstickzz",
+            "url": "https://example.org/app",
+            "url_label": "Live öffnen",
+            "custom_demo_link": "https://example.org/demo-v2",
+            "visibility": "public",
+        })
+        self.assertEqual(res_save.status_code, 302)
+        entry.refresh_from_db()
+        self.assertEqual(entry.url_label, "Live öffnen")
+        self.assertEqual(entry.custom_data_json.get("demo_link"), "https://example.org/demo-v2")
+
 
 if __name__ == "__main__":
     import unittest

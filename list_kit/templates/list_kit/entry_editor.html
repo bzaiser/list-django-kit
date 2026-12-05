@@ -155,7 +155,7 @@
                                                maxlength="120"
                                                data-cte-max="32"
                                                value="{% if entry %}{{ entry.url_label }}{% endif %}"
-                                               placeholder="Details ansehen →"
+                                               placeholder="{{ template.get_ui_style.default_url_label|default:'Mehr erfahren' }}"
                                                class="ds-cte-input text-center"
                                                style="width: auto; min-width: 110px; color: inherit;">
                                     </span>
@@ -289,10 +289,12 @@
                 </div>
                 {% endif %}
 
-                {% if template.custom_fields_json %}
+                {% if custom_fields %}
                 <div class="border-top pt-2 d-flex flex-column gap-2">
                     <div class="fw-semibold text-muted">{% trans "Zusatzfelder" %}</div>
-                    {% include "list_kit/partials/_custom_field_input.html" with entry=entry modal_prefix="cte" %}
+                    {% for cf in custom_fields %}
+                    {% include "list_kit/partials/_custom_field_input.html" with cf=cf entry=entry modal_prefix="cte" %}
+                    {% endfor %}
                 </div>
                 {% endif %}
             </div>

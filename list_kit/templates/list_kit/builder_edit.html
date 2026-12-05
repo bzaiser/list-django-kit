@@ -337,6 +337,11 @@
                             <label class="form-check-label" for="lk-cover-wrap">Textumfluss (bei Links/Rechts)</label>
                         </div>
                     </div>
+                    <div class="border-top pt-2 mt-1">
+                        <label class="form-label mb-1" for="lk-default-url-label">Standard-Linktext (Haupt-Link)</label>
+                        <input type="text" name="ui_default_url_label" id="lk-default-url-label" class="form-control form-control-sm" maxlength="120" value="{{ ui_style.default_url_label|default:'' }}" placeholder="Mehr erfahren">
+                        <div class="form-text" style="font-size: 0.72rem;">Wird verwendet, wenn beim einzelnen Eintrag kein eigener Link-Text eingetragen ist.</div>
+                    </div>
                 </div>
             </div>
 

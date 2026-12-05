@@ -659,6 +659,31 @@ def entry_save_view(request, pk, entry_id=None):
     return redirect("list_kit:collection_detail", pk=col.id)
 
 
+def _build_editor_custom_fields(tpl, entry=None):
+    raw_fields = getattr(tpl, "custom_fields_json", None) or []
+    cdata = entry.custom_data_json if (entry and isinstance(entry.custom_data_json, dict)) else {}
+    prepared = []
+    for cf in raw_fields:
+        if not isinstance(cf, dict) or not cf.get("key"):
+            continue
+        if tpl.use_subtitle and str(cf.get("key")).strip().lower() == "teaser":
+            continue
+        if cf.get("zone") == "hidden":
+            continue
+        raw_opts = cf.get("options") or ""
+        opts_list = [o.strip() for o in str(raw_opts).split(",") if o.strip()]
+        prepared.append({
+            "key": cf.get("key"),
+            "label": cf.get("label") or cf.get("key"),
+            "type": cf.get("type", "text"),
+            "options": raw_opts,
+            "options_list": opts_list,
+            "zone": cf.get("zone", "body"),
+            "value": cdata.get(cf.get("key"), ""),
+        })
+    return prepared
+
+
 @login_required
 def entry_editor_view(request, pk, entry_id=None):
     import json
@@ -719,6 +744,9 @@ def entry_editor_view(request, pk, entry_id=None):
         "entry": entry,
         "statuses": statuses,
         "masterdata": masterdata,
+        "custom_fields": _build_editor_custom_fields(tpl, entry),
+        "site_pages": get_site_page_choices(),
+        "gallery_collections": get_public_gallery_collections(),
         "save_url": save_url,
         "live_url": live_url,
         "back_url": back_url,
@@ -1452,6 +1480,7 @@ def builder_edit_view(request, pk=None):
             "genre": genre,
             "card_layout": card_layout,
             "field_visibility": field_visibility,
+            "default_url_label": (request.POST.get("ui_default_url_label") or "").strip()[:120],
             "pdf": pdf_cfg,
         }
         tpl.save()
