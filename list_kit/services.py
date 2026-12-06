@@ -462,6 +462,10 @@ def get_site_page_choices() -> list[dict]:
         for std_url, std_label in (("/news/", "News (Übersicht)"), ("/termine/", "Termine (Übersicht)"), ("/programm/", "Jahresprogramm")):
             if not any(x["url"] == std_url for x in pages):
                 pages.append({"url": std_url, "label": std_label})
+        if apps.is_installed("domain_kit"):
+            from domain_kit.models import Document
+            for doc in Document.objects.filter(is_public=True).order_by("title")[:100]:
+                pages.append({"url": f"/dokument/{doc.id}/ansehen/", "label": f"Dokument (Vorschau): {doc.title}"})
     except Exception:
         return pages
     return pages
