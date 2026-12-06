@@ -7,6 +7,48 @@ from django.utils import timezone
 from .models import Entry, ListTemplate
 
 
+def get_portfolio_labels() -> dict:
+    """Return UI labels for member portfolios ('meine-werke-tpl') from domain_kit GlossaryTerm or neutral defaults."""
+    defaults = {
+        "title": "Mein Schaufenster",
+        "subtitle": "Deine persönliche Beitrags-Galerie",
+        "item_singular": "Beitrag",
+        "item_plural": "Beiträge",
+        "creator_singular": "Mitglied",
+        "creator_plural": "Mitglieder",
+        "gallery_title": "Interne Galerie",
+        "badge": "Mitglieder-Beitrag",
+        "filter_label": "Mitglieder-Beiträge",
+        "hint": "Jeder Eintrag = ein Beitrag (z. B. Hauptbild + optionale Detailfotos).",
+        "empty": "Noch keine Einträge vorhanden.",
+    }
+    try:
+        from domain_kit.services import get_glossary_map
+        gmap = get_glossary_map()
+        if gmap:
+            if "portfolio_title" in gmap:
+                defaults["title"] = gmap["portfolio_title"]["label"]
+            if "portfolio_item" in gmap:
+                it = gmap["portfolio_item"]
+                defaults["item_singular"] = it["label"]
+                defaults["item_plural"] = it["plural_label"] or it["label"]
+                defaults["badge"] = it["label"]
+                defaults["filter_label"] = it["plural_label"] or it["label"]
+                if it.get("description"):
+                    defaults["hint"] = it["description"]
+            if "portfolio_creator" in gmap:
+                cr = gmap["portfolio_creator"]
+                defaults["creator_singular"] = cr["label"]
+                defaults["creator_plural"] = cr["plural_label"] or cr["label"]
+            if "portfolio_gallery" in gmap:
+                defaults["gallery_title"] = gmap["portfolio_gallery"]["label"]
+            defaults["subtitle"] = f"Deine persönliche {defaults['item_singular']}-Galerie"
+            defaults["empty"] = f"Noch keine {defaults['item_plural']} vorhanden."
+    except Exception:
+        pass
+    return defaults
+
+
 FIELD_DEFS = [
     {"key": "use_notes", "label": "Notizen / Text", "icon": "bi-card-text", "desc": "Freitext oder Beschreibung", "default_zone": "body"},
     {"key": "use_subtitle", "label": "Teaser / Untertitel", "icon": "bi-text-paragraph", "desc": "Kurzer Untertitel oder Vorschau-Teaser (z. B. für News-Karten)", "default_zone": "body"},

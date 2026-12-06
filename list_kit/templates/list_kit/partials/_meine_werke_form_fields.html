@@ -44,7 +44,7 @@
 </div>
 <div class="border rounded-3 p-3 bg-body-tertiary">
     <label class="form-label fw-semibold"><i class="bi bi-images me-1"></i>Detailfotos dieses Werks (optional)</label>
-    <div class="form-text mb-2 mt-0">Jeder Eintrag = ein Kunstwerk (z. B. Hauptansicht + Signatur/Nahaufnahme).</div>
+    <div class="form-text mb-2 mt-0">{{ portfolio_labels.hint|default:"Jeder Eintrag = ein Beitrag (z. B. Hauptbild + optionale Detailfotos)." }}</div>
     {% if entry and entry.images.all %}
     <div class="d-flex flex-wrap gap-1 mb-2">
         {% for img in entry.images.all %}

@@ -141,8 +141,8 @@
             </button>
             {% endif %}
             {% if type_counts.artwork %}
-            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-col-filter="artwork" title="Persönliche Künstler-Sammlungen (Meine Werke) einblenden">
-                <i class="bi bi-palette me-1"></i>Künstler-Werke <span class="badge bg-body-secondary text-body border ms-1">{{ type_counts.artwork }}</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-col-filter="artwork" title="Persönliche Mitglieder-Sammlungen einblenden">
+                <i class="bi bi-palette me-1"></i>{{ portfolio_labels.filter_label|default:"Mitglieder-Beiträge" }} <span class="badge bg-body-secondary text-body border ms-1">{{ type_counts.artwork }}</span>
             </button>
             {% endif %}
         </div>
@@ -190,7 +190,7 @@
                 <div class="card-body p-3 d-flex justify-content-between align-items-center gap-2">
                     <div class="min-w-0">
                         <div class="d-flex align-items-center gap-1 mb-1">
-                            <span class="badge rounded-pill" style="background: var(--theme-state-6, var(--app-primary)); color: #fff; font-size: 0.68rem;">Künstler-Werk</span>
+                            <span class="badge rounded-pill" style="background: var(--theme-state-6, var(--app-primary)); color: #fff; font-size: 0.68rem;">{{ col.kind_label|default:"Beitrag" }}</span>
                         </div>
                         <div class="fw-bold text-truncate">
                             <i class="bi bi-palette me-1" style="color: var(--theme-state-6, var(--app-primary));"></i>{{ col.title }}

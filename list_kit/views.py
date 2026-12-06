@@ -82,13 +82,16 @@ def _unique_collection_slug(base_slug: str) -> str:
 
 
 def _decorate_collection_card(c):
+    from .services import get_portfolio_labels
+
     tpl = c.template
     slug = getattr(tpl, "slug", "") or ""
     ctype = getattr(tpl, "content_type", "list")
     total = getattr(c, "total_count", c.open_count + c.done_count)
     if slug == "meine-werke-tpl":
-        c.kind_key, c.kind_label, c.state_idx = "artwork", "Künstler-Werk", 6
-        c.metric_label = f"{total} Werke"
+        pl = get_portfolio_labels()
+        c.kind_key, c.kind_label, c.state_idx = "artwork", pl["badge"], 6
+        c.metric_label = f"{total} {pl['item_plural']}"
     elif ctype == "news":
         c.kind_key, c.kind_label, c.state_idx = "news", "News", 2
         c.metric_label = f"{total} Beiträge"
@@ -1832,6 +1835,8 @@ def meine_werke_view(request):
         if vis_filter in {"public", "internal", "draft"}:
             qs = qs.filter(visibility=vis_filter)
 
+    from .services import get_portfolio_labels
+
     visibility_choices = Entry.VISIBILITY_CHOICES
     return render(request, "list_kit/meine_werke.html", {
         "collection": col,
@@ -1840,4 +1845,5 @@ def meine_werke_view(request):
         "vis_filter": vis_filter,
         "visibility_choices": visibility_choices,
         "errors": errors,
+        "portfolio_labels": get_portfolio_labels(),
     })

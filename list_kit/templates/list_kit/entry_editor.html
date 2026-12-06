@@ -99,7 +99,7 @@
                                     <div>
                                         <span class="small fw-semibold text-muted"><i class="bi bi-images me-1 text-primary"></i>{% if template.slug == 'meine-werke-tpl' %}{% trans "Detailfotos dieses Werks (optional)" %}{% else %}{% trans "Weitere Bilder / Galerie" %}{% endif %}</span>
                                         {% if template.slug == 'meine-werke-tpl' %}
-                                        <div class="text-muted ds-cte-edit-only" style="font-size: 0.72rem;">{% trans "Jeder Eintrag = ein Kunstwerk (z. B. Hauptansicht + Details/Signatur)." %}</div>
+                                        <div class="text-muted ds-cte-edit-only" style="font-size: 0.72rem;">{{ portfolio_labels.hint|default:"Jeder Eintrag = ein Beitrag (z. B. Hauptbild + optionale Detailfotos)." }}</div>
                                         {% endif %}
                                     </div>
                                     <div class="d-flex flex-wrap gap-1 ds-cte-edit-only">
