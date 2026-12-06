@@ -67,6 +67,7 @@ def seed_default_templates(db_alias: str = "default") -> list[ListTemplate]:
             "content_type": "faq",
             "description": "Häufig gestellte Fragen mit Antworten.",
             "use_notes": True,
+            "use_position": True,
             "use_status": False,
             "custom_fields_json": [
                 {"key": "kategorie", "label": "Bereich", "type": "text", "options": "", "zone": "header", "show_on_card": True},
@@ -410,7 +411,12 @@ def render_safe_markdown(text: str) -> str:
     return "\n".join(out)
 
 
-def get_published_entries(content_type: str | None = None, collection_slug: str | None = None, limit: int | None = None):
+def get_published_entries(
+    content_type: str | None = None,
+    collection_slug: str | None = None,
+    limit: int | None = None,
+    sort_by: str | None = None,
+):
     """Return currently published public Entry objects across public collections."""
     now = timezone.now()
     qs = (
@@ -424,7 +430,14 @@ def get_published_entries(content_type: str | None = None, collection_slug: str 
         qs = qs.filter(collection__template__content_type=content_type)
     if collection_slug:
         qs = qs.filter(collection__slug=collection_slug)
-    qs = qs.order_by("-is_pinned", "-publish_at", "-created_at")
+    sort_map = {
+        "position": ("-is_pinned", "position", "-created_at"),
+        "title": ("-is_pinned", "title", "-created_at"),
+        "created_desc": ("-is_pinned", "-created_at"),
+        "created_asc": ("-is_pinned", "created_at"),
+    }
+    order_fields = sort_map.get(str(sort_by or "").strip(), ("-is_pinned", "-publish_at", "-created_at"))
+    qs = qs.order_by(*order_fields)
     if limit is not None:
         return list(qs[:limit])
     return list(qs)
