@@ -132,7 +132,7 @@
                         {% endif %}
                         {% if template.content_type == 'form_inbox' %}
                             <div class="d-flex flex-wrap align-items-center gap-2">
-                                <strong class="text-break">{{ entry.title }}</strong>
+                                <strong class="text-break">{% if entry.is_pinned %}<i class="bi bi-pin-angle-fill text-primary me-1" title="Angepinnt"></i>{% endif %}{{ entry.title }}</strong>
                                 {% if template.use_status %}
                                     <span class="badge {% if entry.status == 'Bestätigt' %}text-bg-primary{% elif entry.status == 'Teilgenommen' %}text-bg-success{% elif entry.status == 'Abgesagt' or entry.status == 'Abgelehnt' %}text-bg-danger{% else %}text-bg-warning{% endif %}">{{ entry.status }}</span>
                                 {% endif %}
@@ -172,7 +172,7 @@
                             {% endif %}
                         {% else %}
                             <div class="d-flex flex-wrap align-items-center gap-2">
-                                <strong class="text-break">{{ entry.title }}</strong>
+                                <strong class="text-break">{% if entry.is_pinned %}<i class="bi bi-pin-angle-fill text-primary me-1" title="Angepinnt"></i>{% endif %}{{ entry.title }}</strong>
                                 {% if template.use_status %}
                                     <span class="badge text-bg-info">{{ entry.status }}</span>
                                 {% endif %}
