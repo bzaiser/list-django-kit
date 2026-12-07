@@ -2,18 +2,88 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<title>Pressemitteilung – {{ entry.title }}</title>
 <style>
-  body { font-family: Helvetica, Arial, sans-serif; font-size: 10.5pt; color: #222; margin: 2cm; }
-  h1 { font-size: 16pt; margin-bottom: 6px; }
-  .muted { color: #666; font-size: 9pt; }
+  @page {
+    size: A4 portrait;
+    margin: 18mm 18mm 20mm 18mm;
+    @frame footer_frame {
+      -pdf-frame-content: pdf_footer;
+      left: 18mm; right: 18mm; bottom: 8mm; height: 9mm;
+    }
+  }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 10.5pt; line-height: 1.48; color: #1e293b; }
+  .header-tbl { width: 100%; border-bottom: 2.5px solid {{ primary_color }}; padding-bottom: 8px; margin-bottom: 14px; }
+  .header-tbl td { vertical-align: middle; }
+  .logo-img { max-height: 40px; width: auto; }
+  .org-name { font-size: 12pt; font-weight: bold; color: #0f172a; }
+  .org-sub { font-size: 8.5pt; color: #64748b; }
+  .press-badge { font-size: 9pt; font-weight: bold; letter-spacing: 0.08em; color: {{ primary_color }}; text-transform: uppercase; text-align: right; }
+  .meta-line { font-size: 8.8pt; color: #475569; margin-bottom: 12px; }
+  .kicker { font-size: 9pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.05em; color: {{ primary_color }}; margin-bottom: 4px; }
+  h1 { font-size: 17pt; line-height: 1.22; color: #0f172a; margin: 0 0 8px 0; }
+  .lead { font-size: 11pt; font-weight: bold; color: #334155; margin: 0 0 12px 0; }
+  .photo-box { margin: 12px 0 14px 0; padding: 8px; border: 1px solid #e2e8f0; background-color: #f8fafc; }
+  .photo-img { width: 100%; max-height: 220px; display: block; margin-bottom: 6px; }
+  .photo-cap { font-size: 8.5pt; color: #334155; font-weight: bold; }
+  .photo-credit { font-size: 8pt; color: #64748b; }
+  .body-text p { margin: 0 0 8px 0; }
+  .about-box { margin-top: 16px; padding: 10px 12px; background-color: #f8fafc; border-left: 3px solid {{ primary_color }}; font-size: 9pt; color: #334155; }
+  .about-title { font-weight: bold; color: #0f172a; margin-bottom: 3px; }
+  .contact-box { margin-top: 14px; padding-top: 10px; border-top: 1px solid #cbd5e1; font-size: 9pt; color: #334155; }
+  .footer-tbl { width: 100%; font-size: 8pt; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 4px; }
 </style>
 </head>
 <body>
-  <div class="muted">{{ org_name }} · PRESSEMITTEILUNG · {{ entry.publish_at|default:entry.created_at|date:"d.m.Y" }}</div>
+  <table class="header-tbl" cellpadding="0" cellspacing="0">
+    <tr>
+      <td>
+        {% if logo_url %}<img src="{{ logo_url }}" class="logo-img" alt=""><br>{% endif %}
+        <div class="org-name">{{ org_name }}</div>
+        {% if org_address %}<div class="org-sub">{{ org_address }}</div>{% endif %}
+      </td>
+      <td style="text-align:right; vertical-align:top;">
+        <div class="press-badge">Pressemitteilung</div>
+        {% if embargo %}<div class="org-sub">{{ embargo }}</div>{% endif %}
+        {% if dateline %}<div class="org-sub" style="margin-top:3px;font-weight:bold;color:#334155;">{{ dateline }}</div>{% endif %}
+      </td>
+    </tr>
+  </table>
+
+  {% if kicker %}<div class="kicker">{{ kicker }}</div>{% endif %}
   <h1>{{ entry.title }}</h1>
-  <div>{{ entry.notes|safe }}</div>
-  {% if entry.resolved_primary_image_url %}<p class="muted">Pressefoto-URL: {{ entry.resolved_primary_image_url }}</p>{% endif %}
-  <hr>
-  <div class="muted">Pressekontakt: {{ org_name }}{% if contact_email %} · {{ contact_email }}{% endif %}</div>
+  {% if lead %}<div class="lead">{{ lead }}</div>{% endif %}
+
+  {% if show_photo and photo_url %}
+  <div class="photo-box">
+    <img src="{{ photo_url }}" class="photo-img" alt="{{ caption }}">
+    {% if caption %}<div class="photo-cap">{{ caption }}</div>{% endif %}
+    {% if credit %}<div class="photo-credit">{{ credit }}</div>{% endif %}
+    {% if photo_abs_url %}<div class="photo-credit">Download Originalbild: {{ photo_abs_url }}</div>{% endif %}
+  </div>
+  {% endif %}
+
+  <div class="body-text">{{ body_html|safe }}</div>
+
+  {% if show_about and about_short %}
+  <div class="about-box">
+    <div class="about-title">Über {{ org_name }}</div>
+    <div>{{ about_short }}</div>
+  </div>
+  {% endif %}
+
+  <div class="contact-box">
+    <strong>Pressekontakt:</strong> {{ press_contact }}
+    {% if online_url %}<br><strong>Online-Meldung:</strong> {{ online_url }}{% endif %}
+  </div>
+
+  <div id="pdf_footer">
+    <table class="footer-tbl" cellpadding="0" cellspacing="0">
+      <tr>
+        <td>{{ org_name }} · Pressemitteilung</td>
+        <td style="text-align:right;">Seite <pdf:pagenumber> von <pdf:pagecount></td>
+      </tr>
+    </table>
+  </div>
 </body>
 </html>

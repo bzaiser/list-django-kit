@@ -1673,6 +1673,13 @@ def entry_protocol_pdf_view(request, pk, entry_id):
 
 @login_required
 def entry_press_pdf_view(request, pk, entry_id):
+    import html as _html
+    import re as _re
+    from urllib.parse import urljoin
+    from django.apps import apps
+    from django.conf import settings as django_settings
+    from django.utils.html import escape, linebreaks, strip_tags
+
     col = get_object_or_404(Collection, pk=pk)
     can_write = _user_can_access_collection(request.user, col, write=True)
     if not can_write and not _user_can_access_collection(request.user, col, write=False):
@@ -1680,23 +1687,169 @@ def entry_press_pdf_view(request, pk, entry_id):
     entry = get_object_or_404(Entry, pk=entry_id, collection=col)
     if not can_write and (entry.visibility != "public" or not entry.is_currently_published()):
         return HttpResponseForbidden()
-    from django.conf import settings as django_settings
-    org_name = getattr(django_settings, "DESIGN_STUDIO_APP_NAME", "Organisation")
-    contact_email = ""
-    from django.apps import apps
+
+    try:
+        from design_studio.branding import get_branding_context
+        branding = dict(get_branding_context("pdf") or {})
+    except Exception:
+        branding = {}
+
+    org_name = (branding.get("org_name") or getattr(django_settings, "DESIGN_STUDIO_APP_NAME", "Organisation")).strip()
+    contact_email = (branding.get("email") or "").strip()
+    contact_phone = (branding.get("phone") or "").strip()
+    org_address = (branding.get("address") or "").strip()
+    org_website = (branding.get("website") or "").strip()
+    primary_color = (branding.get("primary_color") or "#0d6efd").strip()
+    logo_url = (branding.get("logo_url") or "").strip()
+    about_short = (branding.get("about_short") or "").strip()
+    press_contact = (branding.get("press_contact") or "").strip()
+
     if apps.is_installed("site_kit"):
         try:
             from site_kit.models import SiteConfig
             cfg = SiteConfig.get_solo()
-            org_name = cfg.site_name or org_name
-            contact_email = cfg.contact_email
+            org_name = org_name or cfg.site_name or "Organisation"
+            contact_email = contact_email or cfg.contact_email or ""
+            logo_url = logo_url or cfg.resolved_logo_url or ""
         except Exception:
             pass
-    return _render_entry_pdf(
-        "list_kit/press_pdf.html",
-        {"collection": col, "entry": entry, "org_name": org_name, "contact_email": contact_email},
-        f"pressemitteilung-{entry.id}.pdf",
-    )
+
+    if not press_contact:
+        parts = [org_name]
+        if contact_phone:
+            parts.append(f"Tel: {contact_phone}")
+        if contact_email:
+            parts.append(contact_email)
+        if org_website:
+            parts.append(org_website)
+        press_contact = " · ".join(p for p in parts if p)
+
+    # Extract default city from address (e.g. "71554 Weissach im Tal")
+    default_city = ""
+    if org_address:
+        m_city = _re.search(r"\b\d{5}\s+([A-Za-zÄÖÜäöüß\-\s]{2,40})", org_address)
+        if m_city:
+            default_city = m_city.group(1).strip().split("\n")[0].strip(" ,")
+
+    city = (request.GET.get("city") if "city" in request.GET else default_city).strip()[:80]
+    embargo = (request.GET.get("embargo") if "embargo" in request.GET else "Zur sofortigen Veröffentlichung").strip()[:120]
+    default_caption = ""
+    if getattr(entry, "media_asset_id", None) and getattr(entry, "media_asset", None):
+        default_caption = (entry.media_asset.alt_text or "").strip()
+    default_caption = default_caption or entry.title
+    caption = (request.GET.get("caption") if "caption" in request.GET else default_caption).strip()[:200]
+    default_credit = f"Foto: {org_name} · Abdruck honorarfrei bei Nennung der Quelle"
+    credit = (request.GET.get("credit") if "credit" in request.GET else default_credit).strip()[:220]
+    contact_override = (request.GET.get("contact") if "contact" in request.GET else press_contact).strip()[:300]
+    show_photo = request.GET.get("show_photo", "1") != "0"
+    show_about = request.GET.get("show_about", "1") != "0"
+    show_qr = request.GET.get("show_qr", "1") != "0"
+
+    raw_notes = (entry.notes or "").strip()
+    if raw_notes:
+        if "<" in raw_notes and ">" in raw_notes:
+            body_html = raw_notes.replace("&nbsp;", " ")
+        else:
+            body_html = linebreaks(escape(raw_notes))
+        plain_body = _re.sub(r"<br\s*/?>|</(?:p|div|li|h[1-6])>", "\n", raw_notes, flags=_re.I)
+        plain_body = _html.unescape(strip_tags(plain_body)).replace("\xa0", " ")
+        plain_body = _re.sub(r"[ \t]+", " ", plain_body)
+        plain_body = _re.sub(r"\n{3,}", "\n\n", plain_body).strip()
+    else:
+        body_html = ""
+        plain_body = ""
+
+    cdata = entry.custom_data_json if isinstance(entry.custom_data_json, dict) else {}
+    kicker = (cdata.get("kategorie") or cdata.get("category") or cdata.get("rubrik") or col.title or "").strip()
+    lead = (cdata.get("teaser") or cdata.get("untertitel") or cdata.get("subtitle") or "").strip()
+
+    base_url = request.build_absolute_uri("/")
+    photo_url = (entry.resolved_primary_image_url or "").strip()
+    photo_abs_url = urljoin(base_url, photo_url.lstrip("/")) if photo_url and not photo_url.startswith(("http://", "https://")) else photo_url
+
+    online_url = ""
+    if apps.is_installed("site_kit") and entry.visibility == "public":
+        try:
+            slug = getattr(entry, "slug", "") or str(entry.id)
+            online_url = request.build_absolute_uri(reverse("site_kit:news_detail", args=[slug]))
+        except Exception:
+            online_url = ""
+
+    press_date = entry.publish_at or entry.created_at
+    press_date_str = press_date.strftime("%d.%m.%Y") if press_date else ""
+    dateline = f"{city}, {press_date_str}" if city and press_date_str else (press_date_str or city)
+
+    # Plain-text version for 1-click copy to newspaper editors
+    pt_lines = [f"PRESSEMITTEILUNG – {org_name}", embargo]
+    if dateline:
+        pt_lines.append(dateline)
+    pt_lines.append("")
+    if kicker:
+        pt_lines.append(kicker.upper())
+    pt_lines.append(entry.title)
+    if lead:
+        pt_lines.append("")
+        pt_lines.append(lead)
+    if plain_body:
+        pt_lines.append("")
+        pt_lines.append(plain_body)
+    if photo_abs_url and show_photo:
+        pt_lines.append("")
+        pt_lines.append(f"Pressefoto: {photo_abs_url}")
+        if caption:
+            pt_lines.append(f"Bildunterschrift: {caption}")
+        if credit:
+            pt_lines.append(credit)
+    if about_short and show_about:
+        pt_lines.append("")
+        pt_lines.append(f"Über {org_name}:")
+        pt_lines.append(about_short)
+    pt_lines.append("")
+    pt_lines.append(f"Pressekontakt: {contact_override}")
+    if online_url:
+        pt_lines.append(f"Online-Meldung: {online_url}")
+    plain_text_release = "\n".join(pt_lines)
+
+    ctx = {
+        "collection": col,
+        "entry": entry,
+        "org_name": org_name,
+        "contact_email": contact_email,
+        "contact_phone": contact_phone,
+        "org_address": org_address,
+        "org_website": org_website,
+        "primary_color": primary_color,
+        "logo_url": logo_url,
+        "about_short": about_short,
+        "press_contact": contact_override,
+        "city": city,
+        "embargo": embargo,
+        "dateline": dateline,
+        "press_date": press_date,
+        "kicker": kicker,
+        "lead": lead,
+        "body_html": body_html,
+        "photo_url": photo_url,
+        "photo_abs_url": photo_abs_url,
+        "caption": caption,
+        "credit": credit,
+        "online_url": online_url,
+        "show_photo": show_photo,
+        "show_about": show_about,
+        "show_qr": show_qr,
+        "plain_text_release": plain_text_release,
+        "back_url": reverse("list_kit:collection_detail", args=[col.pk]),
+    }
+
+    want_pdf = (request.GET.get("format") or "").lower() == "pdf" or (request.GET.get("download") or "").lower() in ("1", "true", "yes")
+    if want_pdf:
+        return _render_entry_pdf(
+            "list_kit/press_pdf.html",
+            ctx,
+            f"pressemitteilung-{entry.id}.pdf",
+            request=request,
+        )
+    return render(request, "list_kit/press_preview.html", ctx)
 
 
 # ---------------------------------------------------------------------------
