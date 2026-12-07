@@ -1772,6 +1772,8 @@ def entry_press_pdf_view(request, pk, entry_id):
         try:
             slug = getattr(entry, "slug", "") or str(entry.id)
             online_url = request.build_absolute_uri(reverse("site_kit:news_detail", args=[slug]))
+            if photo_url:
+                photo_abs_url = request.build_absolute_uri(reverse("site_kit:news_photo_download", args=[slug]))
         except Exception:
             online_url = ""
 

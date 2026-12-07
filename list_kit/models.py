@@ -5,6 +5,32 @@ from django.db import models
 from django.utils.text import slugify
 
 
+def _clean_list_upload(folder: str, instance, filename: str) -> str:
+    import os
+    import re
+    import uuid
+    from django.utils.text import slugify
+    ext = os.path.splitext(os.path.basename(filename or ""))[1].lower() or ".jpg"
+    stem = os.path.splitext(os.path.basename(filename or ""))[0]
+    ugly = re.match(
+        r"^(?:gemini[_\-\s]*generated[_\-\s]*image|whatsapp[_\-\s]*image|img|pxl|dsc|dcim|screenshot|bildschirmfoto|photo|image|unnamed)[_\-\s0-9a-z]*$",
+        stem,
+        re.I,
+    )
+    title_hint = getattr(instance, "title", "") or getattr(getattr(instance, "entry", None), "title", "")
+    base = slugify(title_hint)[:44] if (title_hint and (ugly or not stem)) else (slugify(stem)[:44] if not ugly else "bild")
+    base = base.strip("-") or "bild"
+    return f"{folder}/{base}-{uuid.uuid4().hex[:6]}{ext}"
+
+
+def list_cover_upload_to(instance, filename):
+    return _clean_list_upload("list_kit_covers", instance, filename)
+
+
+def list_photo_upload_to(instance, filename):
+    return _clean_list_upload("list_kit_photos", instance, filename)
+
+
 class ListTemplate(models.Model):
     CONTENT_TYPE_CHOICES = [
         ("list", "Liste"),
@@ -230,7 +256,7 @@ class Entry(models.Model):
     url_label = models.CharField(max_length=120, blank=True, default="")
     location = models.CharField(max_length=160, blank=True, default="")
     image_url = models.URLField(blank=True, default="")
-    cover_image = models.FileField(upload_to="list_kit_covers/", blank=True, null=True)
+    cover_image = models.FileField(upload_to=list_cover_upload_to, blank=True, null=True)
     cover_media_asset = models.ForeignKey(
         "design_studio.MediaAsset",
         null=True,
@@ -414,7 +440,7 @@ class Entry(models.Model):
 
 class EntryImage(models.Model):
     entry = models.ForeignKey(Entry, on_delete=models.CASCADE, related_name="images")
-    image = models.FileField(upload_to="list_kit_photos/", blank=True, null=True)
+    image = models.FileField(upload_to=list_photo_upload_to, blank=True, null=True)
     media_asset = models.ForeignKey(
         "design_studio.MediaAsset",
         null=True,
