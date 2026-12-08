@@ -134,7 +134,7 @@
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <strong class="text-break">{% if entry.is_pinned %}<i class="bi bi-pin-angle-fill text-primary me-1" title="Angepinnt"></i>{% endif %}{{ entry.title }}</strong>
                                 {% if template.use_status %}
-                                    <span class="badge {% if entry.status == 'Bestätigt' %}text-bg-primary{% elif entry.status == 'Teilgenommen' %}text-bg-success{% elif entry.status == 'Abgesagt' or entry.status == 'Abgelehnt' %}text-bg-danger{% else %}text-bg-warning{% endif %}">{{ entry.status }}</span>
+                                    <span class="badge {% if entry.status == 'Bestätigt' %}text-bg-primary{% elif entry.status == 'Teilgenommen' %}text-bg-success{% elif entry.status == 'Abgesagt' or entry.status == 'Abgelehnt' %}text-bg-danger{% elif entry.status == 'Warteliste' %}text-bg-warning text-dark{% else %}bg-body-secondary text-body border{% endif %}">{% if entry.status == 'Warteliste' %}<i class="bi bi-clock-history me-1"></i>{% endif %}{{ entry.status }}</span>
                                 {% endif %}
                                 {% if entry.custom_data_json.is_paid %}
                                     <span class="badge text-bg-success"><i class="bi bi-check-lg me-1"></i>Bezahlt</span>
@@ -274,12 +274,21 @@
                     {% if can_edit %}
                     <div class="d-flex flex-wrap align-items-center gap-1">
                         {% if template.content_type == 'form_inbox' %}
+                        {% if entry.status == 'Warteliste' %}
+                        <form method="post" action="{% url 'list_kit:entry_confirm' collection.id entry.id %}" class="d-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="decision" value="promote_waitlist">
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="btn btn-sm btn-warning text-dark fw-semibold py-0 px-2" title="Von Warteliste nachrücken &amp; per E-Mail benachrichtigen"><i class="bi bi-envelope-check me-1"></i>Nachrücken &amp; benachrichtigen</button>
+                        </form>
+                        {% else %}
                         <form method="post" action="{% url 'list_kit:entry_confirm' collection.id entry.id %}" class="d-inline">
                             {% csrf_token %}
                             <input type="hidden" name="decision" value="confirm">
                             <input type="hidden" name="next" value="{{ request.get_full_path }}">
                             <button type="submit" class="btn btn-sm {% if entry.status == 'Bestätigt' %}btn-primary{% else %}btn-outline-primary{% endif %} py-0 px-2" title="Bestätigen"><i class="bi bi-check-lg"></i> Bestätigen</button>
                         </form>
+                        {% endif %}
                         {% if template.slug == 'kurs-anmeldung' or template.slug == 'mitgliedsantrag' or template.use_price %}
                         <form method="post" action="{% url 'list_kit:entry_confirm' collection.id entry.id %}" class="d-inline">
                             {% csrf_token %}

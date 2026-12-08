@@ -237,6 +237,8 @@ def collection_detail_view(request, pk):
             st = (entry_obj.status or "Offen").strip().lower()
             if st in ("abgesagt", "abgelehnt", "cancelled"):
                 return "abgesagt"
+            if st in ("warteliste", "waitlist"):
+                return "warteliste"
             if st in ("bestätigt", "confirmed"):
                 return "bestaetigt"
             if st in ("teilgenommen", "attended"):
@@ -247,6 +249,7 @@ def collection_detail_view(request, pk):
             "all": len(all_entries),
             "offen": sum(1 for e in all_entries if _status_bucket(e) == "offen"),
             "bestaetigt": sum(1 for e in all_entries if _status_bucket(e) == "bestaetigt"),
+            "warteliste": sum(1 for e in all_entries if _status_bucket(e) == "warteliste"),
             "bezahlt": sum(1 for e in all_entries if bool((e.custom_data_json or {}).get("is_paid"))),
             "teilgenommen": sum(1 for e in all_entries if _status_bucket(e) == "teilgenommen"),
             "abgesagt": sum(1 for e in all_entries if _status_bucket(e) == "abgesagt"),
@@ -256,6 +259,8 @@ def collection_detail_view(request, pk):
             {"key": "offen", "label": "Offen", "count": counts["offen"]},
             {"key": "bestaetigt", "label": "Bestätigt", "count": counts["bestaetigt"]},
         ]
+        if col.template.slug == "kurs-anmeldung" or counts["warteliste"] > 0:
+            inbox_tabs.append({"key": "warteliste", "label": "Warteliste", "count": counts["warteliste"]})
         if col.template.slug in ("kurs-anmeldung", "mitgliedsantrag") or col.template.use_price:
             inbox_tabs.append({"key": "bezahlt", "label": "Bezahlt", "count": counts["bezahlt"]})
         if col.template.slug == "kurs-anmeldung":
@@ -264,7 +269,7 @@ def collection_detail_view(request, pk):
 
         if status_filter == "bezahlt":
             active_entries = [e for e in all_entries if bool((e.custom_data_json or {}).get("is_paid"))]
-        elif status_filter in ("offen", "bestaetigt", "teilgenommen", "abgesagt"):
+        elif status_filter in ("offen", "bestaetigt", "warteliste", "teilgenommen", "abgesagt"):
             active_entries = [e for e in all_entries if _status_bucket(e) == status_filter]
         else:
             status_filter = "all"
@@ -977,20 +982,55 @@ def public_submit_view(request, pk):
             custom_data[key] = (request.POST.get(form_key) or "").strip()
 
     event_id = (request.POST.get("event_id") or "").strip()
+    initial_status = "open"
+    waitlist_pos = 0
     if event_id.isdigit():
         custom_data["event_id"] = event_id
+        # Auto-switch to Waitlist when course capacity (max_participants) is reached
+        try:
+            from django.apps import apps as _apps
+            if _apps.is_installed("cal_kit"):
+                from cal_kit.models import CalendarEvent
+                ev = CalendarEvent.objects.filter(pk=int(event_id)).first()
+                if ev and ev.max_participants:
+                    active_cnt = (
+                        Entry.objects.filter(collection=col, custom_data_json__event_id=event_id)
+                        .exclude(status__iexact="Abgesagt")
+                        .exclude(status__iexact="Abgelehnt")
+                        .exclude(status__iexact="Warteliste")
+                        .exclude(status__iexact="Waitlist")
+                        .count()
+                    )
+                    if active_cnt >= ev.max_participants:
+                        initial_status = "Warteliste"
+                        custom_data["waitlisted_at"] = timezone.localtime(timezone.now()).strftime("%d.%m.%Y %H:%M")
+                        waitlist_pos = (
+                            Entry.objects.filter(collection=col, custom_data_json__event_id=event_id)
+                            .filter(status__iexact="Warteliste")
+                            .count()
+                            + 1
+                        )
+        except Exception:
+            pass
 
     entry = Entry.objects.create(
         collection=col,
         title=title[:255],
         notes=(request.POST.get("notes") or "").strip(),
-        status="open",
+        status=initial_status,
         visibility="draft",
         custom_data_json=custom_data,
         created_by=request.user if request.user.is_authenticated else None,
     )
     notify_staff_submission(col, entry)
-    messages.success(request, "Vielen Dank! Deine Anfrage wurde übermittelt.")
+    if initial_status == "Warteliste":
+        messages.info(
+            request,
+            f"Der Kurs ist aktuell ausgebucht — Sie stehen automatisch auf der Warteliste (Platz #{waitlist_pos}). "
+            f"Sobald ein Platz frei wird, benachrichtigen wir Sie per E-Mail.",
+        )
+    else:
+        messages.success(request, "Vielen Dank! Deine Anfrage wurde übermittelt.")
     next_url = (request.POST.get("next") or "").strip()
     if next_url and next_url.startswith("/"):
         return redirect(next_url)
@@ -1063,6 +1103,16 @@ def entry_confirm_view(request, pk, entry_id):
         entry.status = "Teilgenommen"
         entry.is_completed = False
         msg = f"Eintrag „{entry.title}“ als {entry.status} markiert."
+    elif decision == "promote_waitlist":
+        data["confirmed_by"] = username
+        data["confirmed_at"] = now_str
+        data["promoted_from_waitlist_by"] = username
+        data["promoted_from_waitlist_at"] = now_str
+        entry.status = "Bestätigt"
+        entry.is_completed = False
+        send_decision_mail = True
+        subj_state = "Platz frei — von Warteliste nachgerückt"
+        msg = f"Nachrücker „{entry.title}“ auf Bestätigt gesetzt und per E-Mail benachrichtigt."
     elif decision == "reject":
         data["confirmed_by"] = username
         data["confirmed_at"] = now_str
@@ -1071,6 +1121,18 @@ def entry_confirm_view(request, pk, entry_id):
         send_decision_mail = True
         subj_state = "abgesagt"
         msg = f"Eintrag „{entry.title}“ als {entry.status} markiert."
+        ev_id_str = str(data.get("event_id") or "").strip()
+        if ev_id_str:
+            wl_qs = (
+                Entry.objects.filter(collection=col, custom_data_json__event_id=ev_id_str, status__iexact="Warteliste")
+                .exclude(pk=entry.pk)
+                .order_by("created_at", "id")
+            )
+            wl_cnt = wl_qs.count()
+            if wl_cnt > 0:
+                nxt = wl_qs.first()
+                nxt_name = ((nxt.custom_data_json or {}).get("name") or nxt.title or "").strip()
+                msg += f" Nachrückhinweis: {wl_cnt} Person(en) auf der Warteliste — nächster Nachrücker: {nxt_name}."
     else:
         data["confirmed_by"] = username
         data["confirmed_at"] = now_str
@@ -1089,11 +1151,35 @@ def entry_confirm_view(request, pk, entry_id):
             from django.conf import settings as django_settings
             from django.core.mail import send_mail
 
-            body = (
-                f"Hallo,\n\nIhre Anfrage „{entry.title}“ ({col.title}) wurde {subj_state}."
-                + (f"\n\nHinweis: {note}" if note else "")
-                + "\n"
-            )
+            if decision == "promote_waitlist":
+                ev_info = ""
+                sig_name = ""
+                ev_id_str = str(data.get("event_id") or "").strip()
+                if ev_id_str.isdigit():
+                    try:
+                        from django.apps import apps as _apps
+                        if _apps.is_installed("cal_kit"):
+                            from cal_kit.models import CalendarEvent
+                            ev_obj = CalendarEvent.objects.filter(pk=int(ev_id_str)).first()
+                            if ev_obj:
+                                ev_info = f" „{ev_obj.title}“ ({timezone.localtime(ev_obj.start_at).strftime('%d.%m.%Y, %H:%M')} Uhr)"
+                                sig_name = (ev_obj.responsible_name or ev_obj.instructor_name or "").strip()
+                    except Exception:
+                        pass
+                body = (
+                    f"Guten Tag,\n\n"
+                    f"gute Nachrichten! Durch eine Absage ist ein Platz im Kurs{ev_info or f' „{entry.title}“'} frei geworden.\n"
+                    f"Sie sind von der Warteliste nachgerückt und Ihr Platz ist nun für Sie reserviert/bestätigt.\n"
+                    + (f"\nHinweis: {note}\n" if note else "")
+                    + "\nBitte geben Sie uns kurz Bescheid, falls Sie den Platz doch nicht wahrnehmen können.\n"
+                    + (f"\nHerzliche Grüße\n{sig_name}\n" if sig_name else "\nHerzliche Grüße\n")
+                )
+            else:
+                body = (
+                    f"Hallo,\n\nIhre Anfrage „{entry.title}“ ({col.title}) wurde {subj_state}."
+                    + (f"\n\nHinweis: {note}" if note else "")
+                    + "\n"
+                )
             send_mail(
                 subject=f"{col.title}: {entry.title} ({subj_state})",
                 message=body,
