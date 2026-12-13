@@ -95,7 +95,7 @@ def _decorate_collection_card(c):
     elif ctype == "news":
         c.kind_key, c.kind_label, c.state_idx = "news", "News", 2
         c.metric_label = f"{total} Beiträge"
-    elif slug == "foto-galerie-tpl" or (getattr(tpl, "use_image", False) and ctype == "list"):
+    elif ctype == "gallery" or slug in ("fotoalbum", "foto-galerie-tpl"):
         c.kind_key, c.kind_label, c.state_idx = "gallery", "Galerie", 4
         c.metric_label = f"{total} Alben"
     elif ctype == "faq":

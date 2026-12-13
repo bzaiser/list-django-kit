@@ -34,6 +34,7 @@ def list_photo_upload_to(instance, filename):
 class ListTemplate(models.Model):
     CONTENT_TYPE_CHOICES = [
         ("list", "Liste"),
+        ("gallery", "Bildergalerie / Fotoalbum"),
         ("news", "News / Beitrag"),
         ("faq", "FAQ"),
         ("form_inbox", "Formular-Eingang"),
