@@ -578,6 +578,19 @@ def entry_save_view(request, pk, entry_id=None):
             entry.position = int(raw_pos)
     entry.save()
 
+    # Option A: Wer sein eigenes Werk aktiv auf 'public' stellt, aktiviert damit auch die Profil-Freigabe
+    if tpl.slug == "meine-werke-tpl" and entry.visibility == "public" and col.owner_id == request.user.id:
+        try:
+            from django.apps import apps as _apps
+            if _apps.is_installed("auth_kit"):
+                from auth_kit.models import UserProfile
+                prof, _ = UserProfile.objects.get_or_create(user=request.user)
+                if not prof.privacy_public_artworks:
+                    prof.privacy_public_artworks = True
+                    prof.save(update_fields=["privacy_public_artworks"])
+        except Exception:
+            pass
+
     if tpl.use_image:
         new_captions = request.POST.getlist("new_image_captions")
         for idx, img_file in enumerate(request.FILES.getlist("images")):
@@ -2068,6 +2081,17 @@ def meine_werke_view(request):
                     except Exception:
                         entry.cover_image = cover_file
                 entry.save()
+                if entry.visibility == "public" and col.owner_id == request.user.id:
+                    try:
+                        from django.apps import apps as _apps
+                        if _apps.is_installed("auth_kit"):
+                            from auth_kit.models import UserProfile
+                            prof, _ = UserProfile.objects.get_or_create(user=request.user)
+                            if not prof.privacy_public_artworks:
+                                prof.privacy_public_artworks = True
+                                prof.save(update_fields=["privacy_public_artworks"])
+                    except Exception:
+                        pass
                 for img_file in images_ok:
                     EntryImage.objects.create(entry=entry, image=img_file, caption="")
                 messages.success(request, "Werk gespeichert.")
