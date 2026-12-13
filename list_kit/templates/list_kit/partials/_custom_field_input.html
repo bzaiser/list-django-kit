@@ -50,6 +50,13 @@
     <input type="number" step="0.01" name="custom_{{ cf.key }}" class="form-control" value="{{ cf.value|default:'' }}" placeholder="0.00">
     {% elif cf.type == 'date' %}
     <input type="date" name="custom_{{ cf.key }}" class="form-control" value="{{ cf.value|default:'' }}">
+    {% elif cf.type == 'email' %}
+    <input type="email" name="custom_{{ cf.key }}" class="form-control form-control-sm" value="{{ cf.value|default:'' }}" placeholder="name@beispiel.de">
+    {% elif cf.type == 'image' %}
+    <div class="input-group input-group-sm">
+        <input type="text" name="custom_{{ cf.key }}" id="cf-img-{{ modal_prefix }}-{{ cf.key }}" class="form-control form-control-sm" value="{{ cf.value|default:'' }}" placeholder="/media/... oder https://...">
+        <button type="button" class="btn btn-outline-secondary" data-ds-media-picker="1" data-category="cards" data-orientation="landscape" data-target-url="#cf-img-{{ modal_prefix }}-{{ cf.key }}"><i class="bi bi-images"></i></button>
+    </div>
     {% elif cf.type == 'url' %}
     <input type="url" name="custom_{{ cf.key }}" class="form-control" value="{{ cf.value|default:'' }}" placeholder="https://...">
     {% elif cf.type == 'page_link' %}

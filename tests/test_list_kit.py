@@ -972,6 +972,77 @@ class ListKitTests(TestCase):
         self.assertEqual(entry.url_label, "Live öffnen")
         self.assertEqual(entry.custom_data_json.get("demo_link"), "https://example.org/demo-v2")
 
+    def test_all_field_defs_and_hidden_custom_fields_editor_roundtrip(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from list_kit.services import FIELD_DEFS, seed_default_templates
+
+        self.client.force_login(self.user)
+        seed_default_templates()
+        news_seed = ListTemplate.objects.get(slug="news-aktuelles")
+        self.assertTrue(news_seed.use_cover_image)
+        self.assertTrue(news_seed.use_document)
+
+        all_flags = {f["key"]: True for f in FIELD_DEFS}
+        tpl = ListTemplate.objects.create(
+            name="Vollvertrag News",
+            slug="vollvertrag-news",
+            content_type="news",
+            custom_fields_json=[
+                {"key": "detail_only", "label": "Nur Detail", "type": "text", "zone": "hidden", "show_on_card": False},
+                {"key": "kontakt_mail", "label": "Kontakt-Mail", "type": "email", "zone": "body", "show_on_card": True},
+                {"key": "zusatz_bild", "label": "Zusatzbild", "type": "image", "zone": "body", "show_on_card": True},
+            ],
+            **all_flags,
+        )
+        col = Collection.objects.create(title="Vertrags-News", slug="vertrags-news", template=tpl, owner=self.user, is_public=True)
+        res = self.client.get(reverse("list_kit:entry_editor_new", args=[col.id]))
+        self.assertEqual(res.status_code, 200)
+        for expected_input in (
+            'name="title"', 'name="subtitle"', 'name="notes"', 'name="status"',
+            'name="start_date"', 'name="end_date"', 'name="reminder_at"',
+            'name="amount_value"', 'name="amount_unit"', 'name="price"', 'name="rating"',
+            'name="url"', 'name="url_label"', 'name="cover_media_asset_id"', 'name="images"',
+            'name="location"', 'name="documents"', 'name="position"',
+            'name="custom_detail_only"', 'name="custom_kontakt_mail"', 'name="custom_zusatz_bild"',
+        ):
+            self.assertContains(res, expected_input)
+
+        pdf = SimpleUploadedFile("flyer.pdf", b"%PDF-1.4\n%%EOF\n", content_type="application/pdf")
+        save_res = self.client.post(
+            reverse("list_kit:entry_add", args=[col.id]),
+            {
+                "title": "News mit Vertrag",
+                "subtitle": "Kurzer Teaser",
+                "notes": "<p>Text</p>",
+                "amount_value": "5",
+                "amount_unit": "Stk",
+                "rating": "4",
+                "custom_detail_only": "Geheimdetail",
+                "custom_kontakt_mail": "info@example.org",
+                "documents": pdf,
+                "new_document_titles": "Flyer 2026",
+                "new_documents_public": "1",
+                "visibility": "public",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(save_res.status_code, 200)
+        data = save_res.json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(len(data["documents"]), 1)
+        entry = Entry.objects.get(pk=data["pk"])
+        self.assertEqual(entry.custom_data_json.get("detail_only"), "Geheimdetail")
+        self.assertEqual(entry.rating, 4)
+        self.assertEqual(entry.documents.count(), 1)
+
+        legacy_tpl = ListTemplate.objects.create(name="Alt-News", slug="alt-news", content_type="news", use_cover_image=False)
+        legacy_col = Collection.objects.create(title="Alt-News", slug="alt-news-col", template=legacy_tpl, owner=self.user, is_public=True)
+        tiny_png = SimpleUploadedFile("cov.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0\x00\x00\x03\x01\x01\x00\x18\xdd\x8d\xb0\x00\x00\x00\x00IEND\xaeB`\x82", content_type="image/png")
+        r_leg = self.client.post(reverse("list_kit:entry_add", args=[legacy_col.id]), {"title": "Alt mit Cover", "cover_image": tiny_png, "visibility": "public"})
+        self.assertEqual(r_leg.status_code, 302)
+        leg_entry = Entry.objects.get(collection=legacy_col, title="Alt mit Cover")
+        self.assertTrue(bool(leg_entry.cover_media_asset_id or leg_entry.cover_image))
+
 
 if __name__ == "__main__":
     import unittest

@@ -95,8 +95,10 @@ def seed_default_templates(db_alias: str = "default") -> list[ListTemplate]:
             "use_notes": True,
             "use_subtitle": True,
             "use_status": True,
+            "use_cover_image": True,
             "use_image": True,
             "use_url": True,
+            "use_document": True,
             "custom_fields_json": [
                 {"key": "kategorie", "label": "Kategorie", "type": "text", "options": "", "zone": "header", "show_on_card": True},
             ],
@@ -581,9 +583,19 @@ def get_domain_masterdata_choices(content_type: str = "list", public_only: bool 
         d_qs = Document.objects.exclude(file="").exclude(file__isnull=True)
         if public_only:
             d_qs = d_qs.filter(is_public=True)
+        docs_raw = list(d_qs.order_by("-created_at")[:150])
+        if content_type == "news":
+            docs_raw.sort(key=lambda d: (0 if getattr(d, "topic", "") == "news" else 1))
+        topic_labels = dict(getattr(Document, "TOPIC_CHOICES", []))
         res["documents"] = [
-            {"id": d.id, "title": d.title, "is_public": bool(getattr(d, "is_public", False))}
-            for d in d_qs.order_by("-created_at")[:150]
+            {
+                "id": d.id,
+                "title": d.title,
+                "topic": getattr(d, "topic", "general") or "general",
+                "topic_label": topic_labels.get(getattr(d, "topic", "general"), ""),
+                "is_public": bool(getattr(d, "is_public", False)),
+            }
+            for d in docs_raw
         ]
     except Exception:
         pass

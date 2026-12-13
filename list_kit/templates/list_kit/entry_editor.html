@@ -289,6 +289,110 @@
                 </div>
                 {% endif %}
 
+                {% if template.use_master_status %}
+                <div class="border-top pt-2">
+                    <label class="form-label fw-semibold mb-1">{% trans "Status (Stammdaten)" %}</label>
+                    {% if masterdata.statuses %}
+                    <select name="master_status_id" class="form-select form-select-sm">
+                        <option value="">— Kein Status —</option>
+                        {% for s in masterdata.statuses %}
+                        <option value="{{ s.id }}" {% if entry and entry.master_status_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+                        {% endfor %}
+                    </select>
+                    {% else %}
+                    <input type="text" name="master_status_label" class="form-control form-control-sm" value="{% if entry %}{{ entry.master_status_label }}{% endif %}">
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                {% if template.use_start_date or template.use_end_date or template.use_reminder %}
+                <div class="border-top pt-2 d-flex flex-column gap-2">
+                    {% if template.use_start_date %}
+                    <div>
+                        <label class="form-label fw-semibold mb-1">{% trans "Startdatum" %}</label>
+                        <input type="datetime-local" name="start_date" class="form-control form-control-sm" value="{% if entry and entry.start_date %}{{ entry.start_date|date:'Y-m-d\TH:i' }}{% endif %}">
+                    </div>
+                    {% endif %}
+                    {% if template.use_end_date %}
+                    <div>
+                        <label class="form-label fw-semibold mb-1">{% trans "Enddatum / Frist" %}</label>
+                        <input type="datetime-local" name="end_date" class="form-control form-control-sm" value="{% if entry and entry.end_date %}{{ entry.end_date|date:'Y-m-d\TH:i' }}{% endif %}">
+                    </div>
+                    {% endif %}
+                    {% if template.use_reminder %}
+                    <div>
+                        <label class="form-label fw-semibold mb-1">{% trans "Erinnerung" %}</label>
+                        <input type="datetime-local" name="reminder_at" class="form-control form-control-sm" value="{% if entry and entry.reminder_at %}{{ entry.reminder_at|date:'Y-m-d\TH:i' }}{% endif %}">
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                {% if template.use_amount %}
+                <div class="row g-2">
+                    <div class="col-7">
+                        <label class="form-label fw-semibold mb-1">{% trans "Menge" %}</label>
+                        <input type="number" step="any" name="amount_value" class="form-control form-control-sm" value="{% if entry and entry.amount_value is not None %}{{ entry.amount_value }}{% endif %}">
+                    </div>
+                    <div class="col-5">
+                        <label class="form-label fw-semibold mb-1">{% trans "Einheit" %}</label>
+                        <input type="text" name="amount_unit" class="form-control form-control-sm" value="{% if entry %}{{ entry.amount_unit }}{% endif %}" placeholder="Stk.">
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if template.use_rating %}
+                <div>
+                    <label class="form-label fw-semibold mb-1">{% trans "Bewertung (1–5)" %}</label>
+                    <select name="rating" class="form-select form-select-sm">
+                        <option value="">— Keine —</option>
+                        {% for r in "12345" %}
+                        <option value="{{ r }}" {% if entry and entry.rating|stringformat:'s' == r %}selected{% endif %}>{{ r }} / 5</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endif %}
+
+                {% if template.use_document %}
+                <div class="border-top pt-2 d-flex flex-column gap-2" id="cteDocumentsWrap">
+                    <div class="fw-semibold"><i class="bi bi-file-earmark-arrow-down text-primary me-1"></i>{% trans "Dokumente / Downloads" %}</div>
+                    {% if masterdata.documents %}
+                    <div>
+                        <label class="form-label small text-muted mb-1">{% trans "Aus Dokumenten-Ablage verknüpfen" %}</label>
+                        <select name="linked_document_id" class="form-select form-select-sm">
+                            <option value="">— Kein Dokument verknüpft —</option>
+                            {% for d in masterdata.documents %}
+                            <option value="{{ d.id }}" {% if entry and entry.linked_document_id == d.id %}selected{% endif %}>{% if d.topic_label %}[{{ d.topic_label }}] {% endif %}{{ d.title }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if collection.is_public %}
+                        <div class="form-text" style="font-size:0.72rem;">{% trans "Es werden nur als „Öffentlich“ markierte Dokumente angezeigt (Bereich „News & Beiträge“ steht oben)." %}</div>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                    <div>
+                        <label class="form-label small text-muted mb-1">{% trans "Oder Datei direkt anhängen (PDF, DOCX…)" %}</label>
+                        <input type="file" name="documents" id="cteDocFileInput" multiple class="form-control form-control-sm">
+                        <input type="text" name="new_document_titles" id="cteDocTitleInput" class="form-control form-control-sm mt-1" placeholder="{% trans 'Optionaler Download-Titel (z. B. Flyer PDF)' %}">
+                        <input type="hidden" name="new_documents_public" value="{% if collection.is_public %}1{% else %}0{% endif %}">
+                    </div>
+                    <div id="cteDocExistingList" class="d-flex flex-column gap-1">
+                        {% if entry %}
+                        {% for doc in entry.documents.all %}
+                        <div class="d-flex align-items-center justify-content-between gap-2 border rounded-2 px-2 py-1 bg-body-tertiary">
+                            <input type="hidden" name="existing_document_present_{{ doc.id }}" value="1">
+                            <a href="{{ doc.file.url }}" target="_blank" class="text-truncate small text-decoration-none"><i class="bi bi-file-earmark-text me-1"></i>{{ doc.title|default:doc.filename }}</a>
+                            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                <label class="form-check-label small" title="Öffentlich"><input type="checkbox" name="existing_document_public_{{ doc.id }}" class="form-check-input me-1" {% if doc.is_public %}checked{% endif %}>Öff.</label>
+                                <label class="form-check-label small text-danger" title="Löschen"><input type="checkbox" name="delete_document_ids" value="{{ doc.id }}" class="form-check-input me-1"><i class="bi bi-trash3"></i></label>
+                            </div>
+                        </div>
+                        {% endfor %}
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+
                 {% if custom_fields %}
                 <div class="border-top pt-2 d-flex flex-column gap-2">
                     <div class="fw-semibold text-muted">{% trans "Zusatzfelder" %}</div>
@@ -382,4 +486,60 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 {% endif %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var shellDoc = document.getElementById('lkEntryCteShell');
+    if (shellDoc) {
+        shellDoc.addEventListener('ds:cte-saved', function (ev) {
+            var docs = ev.detail && ev.detail.documents;
+            var docListEl = document.getElementById('cteDocExistingList');
+            var docFileInp = document.getElementById('cteDocFileInput');
+            var docTitleInp = document.getElementById('cteDocTitleInput');
+            if (docFileInp) docFileInp.value = '';
+            if (docTitleInp) docTitleInp.value = '';
+            if (Array.isArray(docs) && docListEl) {
+                docListEl.innerHTML = '';
+                docs.forEach(function (d) {
+                    var row = document.createElement('div');
+                    row.className = 'd-flex align-items-center justify-content-between gap-2 border rounded-2 px-2 py-1 bg-body-tertiary';
+                    row.innerHTML =
+                        '<input type="hidden" name="existing_document_present_' + d.id + '" value="1">' +
+                        '<a href="' + d.url + '" target="_blank" class="text-truncate small text-decoration-none"><i class="bi bi-file-earmark-text me-1"></i></a>' +
+                        '<div class="d-flex align-items-center gap-2 flex-shrink-0">' +
+                            '<label class="form-check-label small"><input type="checkbox" name="existing_document_public_' + d.id + '" class="form-check-input me-1"' + (d.is_public ? ' checked' : '') + '>Öff.</label>' +
+                            '<label class="form-check-label small text-danger"><input type="checkbox" name="delete_document_ids" value="' + d.id + '" class="form-check-input me-1"><i class="bi bi-trash3"></i></label>' +
+                        '</div>';
+                    row.querySelector('a').appendChild(document.createTextNode(d.title || d.filename || 'Dokument'));
+                    docListEl.appendChild(row);
+                });
+            }
+        });
+    }
+    document.querySelectorAll('.lk-wysiwyg-wrap').forEach(function (wrap) {
+        var ed = wrap.querySelector('.lk-wysiwyg-ed');
+        var inp = wrap.querySelector('.lk-wysiwyg-input');
+        if (!ed || !inp) return;
+        ed.innerHTML = inp.value || '';
+        var sync = function () { inp.value = ed.innerHTML.trim(); };
+        ed.addEventListener('input', sync);
+        ed.addEventListener('blur', sync);
+        wrap.querySelectorAll('.lk-wysiwyg-tb [data-cmd]').forEach(function (btn) {
+            btn.addEventListener('mousedown', function (e) { e.preventDefault(); });
+            btn.addEventListener('click', function () {
+                ed.focus();
+                var cmd = btn.getAttribute('data-cmd');
+                if (cmd === 'createLink') {
+                    var u = prompt('Link-URL eingeben:', 'https://');
+                    if (u) document.execCommand('createLink', false, u);
+                } else {
+                    document.execCommand(cmd, false, null);
+                }
+                sync();
+            });
+        });
+        var form = wrap.closest('form');
+        if (form) form.addEventListener('submit', sync);
+    });
+});
+</script>
 {% endblock %}

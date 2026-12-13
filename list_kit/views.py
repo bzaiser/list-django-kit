@@ -444,7 +444,7 @@ def entry_save_view(request, pk, entry_id=None):
 
     tpl = col.template
     entry.title = title[:255]
-    if tpl.use_subtitle:
+    if tpl.use_subtitle or tpl.content_type == "news" or "subtitle" in request.POST:
         entry.subtitle = (request.POST.get("subtitle") or "").strip()[:280]
     raw_notes = (request.POST.get("notes") or "").strip()
     entry.notes = sanitize_rich_html(raw_notes) if tpl.use_rich_notes else raw_notes
@@ -489,7 +489,7 @@ def entry_save_view(request, pk, entry_id=None):
         entry.location = (request.POST.get("location") or "").strip()[:160]
     if tpl.use_image:
         entry.image_url = (request.POST.get("image_url") or "").strip()[:200]
-    if tpl.use_cover_image:
+    if tpl.use_cover_image or tpl.content_type == "news" or "cover_media_asset_id" in request.POST or "cover_image" in request.FILES:
         if "cover_media_asset_id" in request.POST:
             raw_maid = (request.POST.get("cover_media_asset_id") or "").strip()
             if raw_maid:
@@ -655,12 +655,26 @@ def entry_save_view(request, pk, entry_id=None):
             gurl = gi.resolved_url
             if gurl:
                 gal_items.append({"id": gi.id, "url": gurl, "caption": gi.caption})
+        doc_items = []
+        for edoc in entry.documents.all():
+            try:
+                durl = edoc.file.url if edoc.file else ""
+            except Exception:
+                durl = ""
+            doc_items.append({
+                "id": edoc.id,
+                "title": edoc.title or edoc.filename,
+                "filename": edoc.filename,
+                "url": durl,
+                "is_public": bool(edoc.is_public),
+            })
         return JsonResponse({
             "ok": True,
             "pk": entry.id,
             "edit_url": reverse("list_kit:entry_editor_edit", args=[col.id, entry.id]),
             "save_url": reverse("list_kit:entry_edit", args=[col.id, entry.id]),
             "images": gal_items,
+            "documents": doc_items,
             "message": "Eintrag gespeichert.",
         })
     messages.success(request, "Eintrag gespeichert.")
@@ -675,8 +689,6 @@ def _build_editor_custom_fields(tpl, entry=None):
         if not isinstance(cf, dict) or not cf.get("key"):
             continue
         if tpl.use_subtitle and str(cf.get("key")).strip().lower() == "teaser":
-            continue
-        if cf.get("zone") == "hidden":
             continue
         raw_opts = cf.get("options") or ""
         opts_list = [o.strip() for o in str(raw_opts).split(",") if o.strip()]
@@ -702,7 +714,7 @@ def entry_editor_view(request, pk, entry_id=None):
         return HttpResponseForbidden()
 
     tpl = col.template
-    entry = get_object_or_404(Entry.objects.select_related("cover_media_asset").prefetch_related("images__media_asset"), pk=entry_id, collection=col) if entry_id else None
+    entry = get_object_or_404(Entry.objects.select_related("cover_media_asset").prefetch_related("images__media_asset", "documents"), pk=entry_id, collection=col) if entry_id else None
     masterdata = get_domain_masterdata_choices(tpl.content_type, public_only=col.is_public)
     statuses = tpl.get_effective_statuses()
 
