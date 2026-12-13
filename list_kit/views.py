@@ -828,6 +828,30 @@ def entry_image_toggle_view(request, pk, entry_id, image_id):
     return redirect("list_kit:collection_detail", pk=col.id)
 
 
+@login_required
+@require_POST
+def entry_image_delete_view(request, pk, entry_id, image_id):
+    col = get_object_or_404(Collection, pk=pk)
+    if not _user_can_access_collection(request.user, col, write=True):
+        return JsonResponse({"ok": False, "error": "Kein Zugriff."}, status=403)
+    entry = get_object_or_404(Entry, pk=entry_id, collection=col)
+    img = get_object_or_404(EntryImage, pk=image_id, entry=entry)
+    img.delete()
+    return JsonResponse({"ok": True, "id": image_id})
+
+
+@login_required
+@require_POST
+def entry_document_delete_view(request, pk, entry_id, doc_id):
+    col = get_object_or_404(Collection, pk=pk)
+    if not _user_can_access_collection(request.user, col, write=True):
+        return JsonResponse({"ok": False, "error": "Kein Zugriff."}, status=403)
+    entry = get_object_or_404(Entry, pk=entry_id, collection=col)
+    doc = get_object_or_404(EntryDocument, pk=doc_id, entry=entry)
+    doc.delete()
+    return JsonResponse({"ok": True, "id": doc_id})
+
+
 def collection_pdf_view(request, pk):
     col = get_object_or_404(Collection.objects.select_related("template", "owner"), pk=pk)
     if not _user_can_access_collection(request.user, col, write=False):

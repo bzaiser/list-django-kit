@@ -111,13 +111,17 @@
                                                 class="btn btn-xs btn-sm btn-outline-secondary rounded-pill py-0 px-2"
                                                 id="cteGalMediaBtn"
                                                 data-ds-media-picker="1"
+                                                data-multiple="1"
                                                 data-category="gallery"
                                                 data-orientation="landscape">
                                             <i class="bi bi-grid me-1"></i>{% trans "Mediathek" %}
                                         </button>
                                     </div>
                                 </div>
-                                <div class="row g-2" id="cteGalGrid">
+                                <div id="cteGalDropHint" class="border border-dashed rounded-3 py-2 px-3 text-center text-muted small mb-2 ds-cte-edit-only" style="font-size:0.75rem; cursor:pointer;" onclick="document.getElementById('cteGalFileInput')?.click()">
+                                    <i class="bi bi-cloud-arrow-up me-1 text-primary"></i>{% trans "Mehrere Fotos hierher ziehen oder klicken (Mehrfachauswahl)" %}
+                                </div>
+                                <div class="row g-2" id="cteGalGrid" data-img-del-tpl="{% if entry %}{% url 'list_kit:entry_image_delete' collection.id entry.id 0 %}{% endif %}">
                                     {% if entry %}
                                     {% for gi in entry.images.all %}
                                     {% if gi.resolved_url %}
@@ -127,10 +131,13 @@
                                             <div class="p-1 ds-cte-edit-only">
                                                 <input type="text" name="existing_image_caption_{{ gi.id }}" value="{{ gi.caption }}" placeholder="Bildtext…" class="form-control form-control-sm border-0 bg-transparent p-0" style="font-size: 0.72rem;">
                                             </div>
-                                            <label class="position-absolute top-0 end-0 m-1 badge text-bg-danger ds-cte-edit-only" style="cursor: pointer;" title="Zum Löschen markieren">
-                                                <input type="checkbox" name="delete_image_ids" value="{{ gi.id }}" class="form-check-input me-1" style="transform: scale(0.8);">
+                                            <button type="button"
+                                                    class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 p-0 px-1 ds-cte-edit-only lk-instant-del-btn"
+                                                    data-del-url="{% url 'list_kit:entry_image_delete' collection.id entry.id gi.id %}"
+                                                    data-del-confirm="Foto wirklich sofort löschen?"
+                                                    title="Foto sofort löschen">
                                                 <i class="bi bi-trash3"></i>
-                                            </label>
+                                            </button>
                                         </div>
                                     </div>
                                     {% endif %}
@@ -379,15 +386,19 @@
                         <div class="text-muted" style="font-size:0.74rem;">{% trans "Noch keine öffentlichen Dokumente in der Dokumenten-Ablage vorhanden." %}</div>
                         {% endif %}
                     </div>
-                    <div id="cteDocExistingList" class="d-flex flex-column gap-1">
+                    <div id="cteDocExistingList" class="d-flex flex-column gap-1" data-doc-del-tpl="{% if entry %}{% url 'list_kit:entry_document_delete' collection.id entry.id 0 %}{% endif %}">
                         {% if entry %}
                         {% for doc in entry.documents.all %}
-                        <div class="d-flex align-items-center justify-content-between gap-2 border rounded-2 px-2 py-1 bg-body-tertiary">
+                        <div class="d-flex align-items-center justify-content-between gap-2 border rounded-2 px-2 py-1 bg-body-tertiary lk-doc-row">
                             <input type="hidden" name="existing_document_present_{{ doc.id }}" value="1">
                             <a href="{{ doc.file.url }}" target="_blank" class="text-truncate small text-decoration-none"><i class="bi bi-file-earmark-text me-1"></i>{{ doc.title|default:doc.filename }}</a>
                             <div class="d-flex align-items-center gap-2 flex-shrink-0">
                                 <label class="form-check-label small" title="Öffentlich"><input type="checkbox" name="existing_document_public_{{ doc.id }}" class="form-check-input me-1" {% if doc.is_public %}checked{% endif %}>Öff.</label>
-                                <label class="form-check-label small text-danger" title="Löschen"><input type="checkbox" name="delete_document_ids" value="{{ doc.id }}" class="form-check-input me-1"><i class="bi bi-trash3"></i></label>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-danger py-0 px-1 lk-instant-del-btn"
+                                        data-del-url="{% url 'list_kit:entry_document_delete' collection.id entry.id doc.id %}"
+                                        data-del-confirm="Dokument wirklich sofort löschen?"
+                                        title="Dokument sofort löschen"><i class="bi bi-trash3"></i></button>
                             </div>
                         </div>
                         {% endfor %}
@@ -419,26 +430,81 @@ document.addEventListener('DOMContentLoaded', function () {
     var gridEl = document.getElementById('cteGalGrid');
     var modalEl = document.getElementById('dsMediaPickerModal');
 
-    function addPreviewThumb(src, label) {
+    var dropWrap = document.getElementById('cteEntryGalleryWrap');
+    var queuedFiles = [];
+
+    function syncFileInput() {
+        if (!fileInp || typeof DataTransfer === 'undefined') return;
+        var dt = new DataTransfer();
+        queuedFiles.forEach(function (f) { dt.items.add(f); });
+        fileInp.files = dt.files;
+    }
+
+    function markEditorDirty() {
+        if (shell) {
+            var saveDot = shell.querySelector('[data-cte-dirty-dot]');
+            if (saveDot) saveDot.classList.remove('d-none');
+        }
+    }
+
+    function addPreviewThumb(src, label, onRemove) {
         if (!pendingEl) return;
         var wrap = document.createElement('div');
         wrap.className = 'border rounded-3 overflow-hidden bg-body-tertiary position-relative';
         wrap.style.width = '82px';
         wrap.innerHTML = '<img src="' + src + '" class="w-100 object-fit-cover" style="height:64px;" alt="">' +
+            '<button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 p-0 px-1" style="line-height:1.1;font-size:0.7rem;" title="Aus Warteschlange entfernen">&times;</button>' +
             '<div class="px-1 text-truncate text-primary fw-semibold" style="font-size:0.65rem;">Neu: ' + (label || 'Bild') + '</div>';
+        wrap.querySelector('button').addEventListener('click', function () {
+            wrap.remove();
+            if (typeof onRemove === 'function') onRemove();
+        });
         pendingEl.appendChild(wrap);
+    }
+
+    function appendFiles(fileList) {
+        Array.from(fileList || []).forEach(function (f) {
+            if (!f.type || f.type.indexOf('image/') !== 0) return;
+            queuedFiles.push(f);
+            var r = new FileReader();
+            r.onload = function (ev) {
+                addPreviewThumb(ev.target.result, f.name, function () {
+                    var idx = queuedFiles.indexOf(f);
+                    if (idx !== -1) queuedFiles.splice(idx, 1);
+                    syncFileInput();
+                });
+            };
+            r.readAsDataURL(f);
+        });
+        syncFileInput();
+        markEditorDirty();
+    }
+
+    function addMediaAssetToGallery(asset) {
+        if (!asset || !assetInputsEl) return;
+        var hid = document.createElement('input');
+        hid.type = 'hidden';
+        hid.name = 'add_gallery_media_asset_ids';
+        hid.value = asset.id;
+        assetInputsEl.appendChild(hid);
+        addPreviewThumb(asset.thumb_url || asset.url, asset.title || 'Mediathek', function () { hid.remove(); });
+        markEditorDirty();
     }
 
     if (fileInp) {
         fileInp.addEventListener('change', function () {
-            Array.from(fileInp.files || []).forEach(function (f) {
-                var r = new FileReader();
-                r.onload = function (ev) { addPreviewThumb(ev.target.result, f.name); };
-                r.readAsDataURL(f);
-            });
-            if (shell && window.DSClickToEdit) {
-                var saveDot = shell.querySelector('[data-cte-dirty-dot]');
-                if (saveDot) saveDot.classList.remove('d-none');
+            if (fileInp.files && fileInp.files.length) appendFiles(fileInp.files);
+        });
+    }
+
+    if (dropWrap) {
+        dropWrap.addEventListener('dragover', function (e) { e.preventDefault(); dropWrap.classList.add('border-primary', 'bg-primary-subtle', 'bg-opacity-10'); });
+        dropWrap.addEventListener('dragleave', function () { dropWrap.classList.remove('border-primary', 'bg-primary-subtle', 'bg-opacity-10'); });
+        dropWrap.addEventListener('drop', function (e) {
+            e.preventDefault();
+            dropWrap.classList.remove('border-primary', 'bg-primary-subtle', 'bg-opacity-10');
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+                appendFiles(e.dataTransfer.files);
             }
         });
     }
@@ -446,39 +512,40 @@ document.addEventListener('DOMContentLoaded', function () {
     if (modalEl && mediaBtn) {
         modalEl.addEventListener('ds:media-selected', function (ev) {
             if (!ev.detail || ev.detail.trigger !== mediaBtn) return;
-            var asset = ev.detail.asset;
-            if (!asset || !assetInputsEl) return;
-            var hid = document.createElement('input');
-            hid.type = 'hidden';
-            hid.name = 'add_gallery_media_asset_ids';
-            hid.value = asset.id;
-            assetInputsEl.appendChild(hid);
-            addPreviewThumb(asset.thumb_url || asset.url, asset.title || 'Mediathek');
+            addMediaAssetToGallery(ev.detail.asset);
+        });
+        modalEl.addEventListener('ds:media-selected-multiple', function (ev) {
+            if (!ev.detail || ev.detail.trigger !== mediaBtn) return;
+            (ev.detail.assets || []).forEach(addMediaAssetToGallery);
         });
     }
 
     if (shell) {
         shell.addEventListener('ds:cte-saved', function (ev) {
+            queuedFiles = [];
             if (pendingEl) pendingEl.innerHTML = '';
             if (assetInputsEl) assetInputsEl.innerHTML = '';
             if (fileInp) fileInp.value = '';
             var imgs = ev.detail && ev.detail.images;
             if (Array.isArray(imgs) && gridEl) {
+                var delTpl = gridEl.dataset.imgDelTpl || '';
+                if (!delTpl && ev.detail && ev.detail.pk) {
+                    delTpl = '/listen/{{ collection.id }}/entries/' + ev.detail.pk + '/images/0/delete/';
+                    gridEl.dataset.imgDelTpl = delTpl;
+                }
                 gridEl.innerHTML = '';
                 imgs.forEach(function (gi) {
                     var col = document.createElement('div');
                     col.className = 'col-4 col-sm-3 cte-gal-existing';
                     col.dataset.galId = gi.id;
+                    var delUrl = delTpl ? delTpl.replace('/0/', '/' + gi.id + '/') : '';
                     col.innerHTML =
                         '<div class="border rounded-3 overflow-hidden bg-body-tertiary position-relative">' +
                             '<img src="' + gi.url + '" alt="" class="w-100 object-fit-cover" style="height:82px;">' +
                             '<div class="p-1 ds-cte-edit-only">' +
                                 '<input type="text" name="existing_image_caption_' + gi.id + '" class="form-control form-control-sm border-0 bg-transparent p-0" style="font-size:0.72rem;" placeholder="Bildtext…">' +
                             '</div>' +
-                            '<label class="position-absolute top-0 end-0 m-1 badge text-bg-danger ds-cte-edit-only" style="cursor:pointer;" title="Zum Löschen markieren">' +
-                                '<input type="checkbox" name="delete_image_ids" value="' + gi.id + '" class="form-check-input me-1" style="transform:scale(0.8);">' +
-                                '<i class="bi bi-trash3"></i>' +
-                            '</label>' +
+                            (delUrl ? '<button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 p-0 px-1 ds-cte-edit-only lk-instant-del-btn" data-del-url="' + delUrl + '" data-del-confirm="Foto wirklich sofort löschen?" title="Foto sofort löschen"><i class="bi bi-trash3"></i></button>' : '') +
                         '</div>';
                     col.querySelector('input[type="text"]').value = gi.caption || '';
                     gridEl.appendChild(col);
@@ -492,6 +559,28 @@ document.addEventListener('DOMContentLoaded', function () {
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var shellDoc = document.getElementById('lkEntryCteShell');
+    document.addEventListener('click', function (ev) {
+        var btn = ev.target.closest('.lk-instant-del-btn');
+        if (!btn) return;
+        var delUrl = btn.dataset.delUrl || '';
+        if (!delUrl) return;
+        if (!confirm(btn.dataset.delConfirm || 'Wirklich sofort löschen?')) return;
+        btn.disabled = true;
+        var csrf = (document.querySelector('input[name="csrfmiddlewaretoken"]') || {}).value || '';
+        fetch(delUrl, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin'
+        }).then(function (r) { return r.json(); }).then(function (d) {
+            if (d && d.ok) {
+                var item = btn.closest('.cte-gal-existing, .lk-doc-row');
+                if (item) item.remove();
+                if (window.DSClickToEdit) window.DSClickToEdit.toast('Gelöscht.', 'success');
+            } else {
+                btn.disabled = false;
+            }
+        }).catch(function () { btn.disabled = false; });
+    });
     if (shellDoc) {
         shellDoc.addEventListener('ds:cte-saved', function (ev) {
             var docs = ev.detail && ev.detail.documents;
@@ -501,16 +590,22 @@ document.addEventListener('DOMContentLoaded', function () {
             if (docFileInp) docFileInp.value = '';
             if (docTitleInp) docTitleInp.value = '';
             if (Array.isArray(docs) && docListEl) {
+                var docDelTpl = docListEl.dataset.docDelTpl || '';
+                if (!docDelTpl && ev.detail && ev.detail.pk) {
+                    docDelTpl = '/listen/{{ collection.id }}/entries/' + ev.detail.pk + '/documents/0/delete/';
+                    docListEl.dataset.docDelTpl = docDelTpl;
+                }
                 docListEl.innerHTML = '';
                 docs.forEach(function (d) {
                     var row = document.createElement('div');
-                    row.className = 'd-flex align-items-center justify-content-between gap-2 border rounded-2 px-2 py-1 bg-body-tertiary';
+                    row.className = 'd-flex align-items-center justify-content-between gap-2 border rounded-2 px-2 py-1 bg-body-tertiary lk-doc-row';
+                    var dUrl = docDelTpl ? docDelTpl.replace('/0/', '/' + d.id + '/') : '';
                     row.innerHTML =
                         '<input type="hidden" name="existing_document_present_' + d.id + '" value="1">' +
                         '<a href="' + d.url + '" target="_blank" class="text-truncate small text-decoration-none"><i class="bi bi-file-earmark-text me-1"></i></a>' +
                         '<div class="d-flex align-items-center gap-2 flex-shrink-0">' +
                             '<label class="form-check-label small"><input type="checkbox" name="existing_document_public_' + d.id + '" class="form-check-input me-1"' + (d.is_public ? ' checked' : '') + '>Öff.</label>' +
-                            '<label class="form-check-label small text-danger"><input type="checkbox" name="delete_document_ids" value="' + d.id + '" class="form-check-input me-1"><i class="bi bi-trash3"></i></label>' +
+                            (dUrl ? '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 lk-instant-del-btn" data-del-url="' + dUrl + '" data-del-confirm="Dokument wirklich sofort löschen?" title="Dokument sofort löschen"><i class="bi bi-trash3"></i></button>' : '') +
                         '</div>';
                     row.querySelector('a').appendChild(document.createTextNode(d.title || d.filename || 'Dokument'));
                     docListEl.appendChild(row);

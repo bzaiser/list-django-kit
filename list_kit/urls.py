@@ -33,6 +33,8 @@ urlpatterns = [
     path("<uuid:pk>/entries/<int:entry_id>/toggle/", views.entry_toggle_view, name="entry_toggle"),
     path("<uuid:pk>/entries/<int:entry_id>/archive/", views.entry_archive_view, name="entry_archive"),
     path("<uuid:pk>/entries/<int:entry_id>/images/<int:image_id>/toggle/", views.entry_image_toggle_view, name="entry_image_toggle"),
+    path("<uuid:pk>/entries/<int:entry_id>/images/<int:image_id>/delete/", views.entry_image_delete_view, name="entry_image_delete"),
+    path("<uuid:pk>/entries/<int:entry_id>/documents/<int:doc_id>/delete/", views.entry_document_delete_view, name="entry_document_delete"),
     path("<uuid:pk>/entries/<int:entry_id>/delete/", views.entry_delete_view, name="entry_delete"),
     path("meine-werke/", views.meine_werke_view, name="meine_werke"),
 ]

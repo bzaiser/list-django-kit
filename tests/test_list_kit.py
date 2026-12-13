@@ -1065,6 +1065,31 @@ class ListKitTests(TestCase):
         self.assertTrue(col.is_public)
         self.assertEqual(col.slug, "alte-galerie")
 
+    def test_instant_delete_entry_image_and_document(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from list_kit.models import EntryDocument, EntryImage
+
+        self.client.force_login(self.user)
+        tpl = ListTemplate.objects.create(name="Gal Del", slug="gal-del-test", content_type="news", use_image=True, use_document=True)
+        col = Collection.objects.create(title="Gal Del", slug="gal-del-col", template=tpl, owner=self.user, is_public=True)
+        entry = Entry.objects.create(collection=col, title="Eintrag", visibility="public")
+        png = SimpleUploadedFile("a.png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0\x00\x00\x03\x01\x01\x00\x18\xdd\x8d\xb0\x00\x00\x00\x00IEND\xaeB`\x82", content_type="image/png")
+        img = EntryImage.objects.create(entry=entry, image=png)
+        doc = EntryDocument.objects.create(entry=entry, title="Flyer", file=SimpleUploadedFile("f.pdf", b"%PDF-1.4\n%%EOF\n", content_type="application/pdf"))
+
+        r_ed = self.client.get(reverse("list_kit:entry_editor_edit", args=[col.id, entry.id]))
+        self.assertContains(r_ed, 'data-multiple="1"')
+        self.assertContains(r_ed, "lk-instant-del-btn")
+        self.assertNotContains(r_ed, 'name="delete_image_ids"')
+
+        r_di = self.client.post(reverse("list_kit:entry_image_delete", args=[col.id, entry.id, img.id]))
+        self.assertEqual(r_di.status_code, 200)
+        self.assertEqual(entry.images.count(), 0)
+
+        r_dd = self.client.post(reverse("list_kit:entry_document_delete", args=[col.id, entry.id, doc.id]))
+        self.assertEqual(r_dd.status_code, 200)
+        self.assertEqual(entry.documents.count(), 0)
+
 
 if __name__ == "__main__":
     import unittest

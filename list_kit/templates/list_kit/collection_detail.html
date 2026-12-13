@@ -614,10 +614,12 @@
                         <div class="d-flex align-items-center gap-2 border rounded-2 p-2 bg-body">
                             <img src="{{ img.resolved_url }}" alt="{{ img.caption }}" class="rounded-2 object-fit-cover flex-shrink-0" style="width: 52px; height: 40px;">
                             <input type="text" name="existing_image_caption_{{ img.id }}" value="{{ img.caption }}" placeholder="Bildunterschrift" class="form-control form-control-sm">
-                            <div class="form-check flex-shrink-0 mb-0">
-                                <input type="checkbox" name="delete_image_ids" value="{{ img.id }}" id="delImg-{{ entry.id }}-{{ img.id }}" class="form-check-input">
-                                <label class="form-check-label small text-danger" for="delImg-{{ entry.id }}-{{ img.id }}" title="Foto löschen"><i class="bi bi-trash3"></i></label>
-                            </div>
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-danger py-0 px-1 flex-shrink-0"
+                                    title="Foto sofort löschen"
+                                    onclick="if(!confirm('Foto wirklich sofort löschen?'))return; var b=this,row=b.closest('.d-flex'); b.disabled=true; var c=(document.querySelector('input[name=csrfmiddlewaretoken]')||{}).value||''; fetch('{% url 'list_kit:entry_image_delete' collection.id entry.id img.id %}',{method:'POST',headers:{'X-CSRFToken':c,'X-Requested-With':'XMLHttpRequest'},credentials:'same-origin'}).then(function(r){return r.json();}).then(function(d){if(d&&d.ok&&row)row.remove();else b.disabled=false;}).catch(function(){b.disabled=false;});">
+                                <i class="bi bi-trash3"></i>
+                            </button>
                         </div>
                         {% endfor %}
                     </div>
