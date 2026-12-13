@@ -356,9 +356,16 @@
                 {% if template.use_document %}
                 <div class="border-top pt-2 d-flex flex-column gap-2" id="cteDocumentsWrap">
                     <div class="fw-semibold"><i class="bi bi-file-earmark-arrow-down text-primary me-1"></i>{% trans "Dokumente / Downloads" %}</div>
-                    {% if masterdata.documents %}
                     <div>
-                        <label class="form-label small text-muted mb-1">{% trans "Aus Dokumenten-Ablage verknüpfen" %}</label>
+                        <label class="form-label small fw-semibold mb-1">{% trans "Datei direkt an diesen Beitrag anhängen" %}</label>
+                        <input type="file" name="documents" id="cteDocFileInput" multiple class="form-control form-control-sm">
+                        <input type="text" name="new_document_titles" id="cteDocTitleInput" class="form-control form-control-sm mt-1" placeholder="{% trans 'Optionaler Titel (z. B. Flyer PDF)' %}">
+                        <input type="hidden" name="new_documents_public" value="{% if collection.is_public %}1{% else %}0{% endif %}">
+                        <div class="form-text" style="font-size:0.72rem;">{% trans "Ideal für Flyer & Einladungen — wird beim Löschen des Beitrags automatisch mit entfernt." %}</div>
+                    </div>
+                    <div class="border-top pt-2">
+                        <label class="form-label small text-muted mb-1">{% trans "Oder dauerhaftes Dokument aus Dokumenten-Ablage verknüpfen" %}</label>
+                        {% if masterdata.documents %}
                         <select name="linked_document_id" class="form-select form-select-sm">
                             <option value="">— Kein Dokument verknüpft —</option>
                             {% for d in masterdata.documents %}
@@ -366,15 +373,11 @@
                             {% endfor %}
                         </select>
                         {% if collection.is_public %}
-                        <div class="form-text" style="font-size:0.72rem;">{% trans "Es werden nur als „Öffentlich“ markierte Dokumente angezeigt (Bereich „News & Beiträge“ steht oben)." %}</div>
+                        <div class="form-text" style="font-size:0.72rem;">{% trans "Nur als „Öffentlich“ markierte Dokumente (Bereich „News & Beiträge“ steht oben)." %}</div>
                         {% endif %}
-                    </div>
-                    {% endif %}
-                    <div>
-                        <label class="form-label small text-muted mb-1">{% trans "Oder Datei direkt anhängen (PDF, DOCX…)" %}</label>
-                        <input type="file" name="documents" id="cteDocFileInput" multiple class="form-control form-control-sm">
-                        <input type="text" name="new_document_titles" id="cteDocTitleInput" class="form-control form-control-sm mt-1" placeholder="{% trans 'Optionaler Download-Titel (z. B. Flyer PDF)' %}">
-                        <input type="hidden" name="new_documents_public" value="{% if collection.is_public %}1{% else %}0{% endif %}">
+                        {% else %}
+                        <div class="text-muted" style="font-size:0.74rem;">{% trans "Noch keine öffentlichen Dokumente in der Dokumenten-Ablage vorhanden." %}</div>
+                        {% endif %}
                     </div>
                     <div id="cteDocExistingList" class="d-flex flex-column gap-1">
                         {% if entry %}

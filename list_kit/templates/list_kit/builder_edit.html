@@ -95,6 +95,16 @@
 
                     {# 1b. Zentrale Sichtbarkeits-Matrix (Single Source of Truth) #}
                     <div class="border rounded-3 p-3" id="lk-visibility-matrix-card">
+                        {% if template and template.content_type == 'news' %}
+                        <div class="small text-muted">
+                            <i class="bi bi-info-circle text-primary me-1"></i>
+                            <strong>News-Darstellung:</strong> Karten-Aufbau (Raster/Slider, Titel/Bild-Reihenfolge, Teaser) wird direkt im jeweiligen <strong>Website-Block</strong> festgelegt. Auf der <strong>Detailseite</strong> erscheinen automatisch alle ausgefüllten Inhalte (inkl. Titelbild, Galerie &amp; Dokumente).
+                        </div>
+                        <div class="d-none">
+                            <tbody id="lk-visibility-matrix-body"></tbody>
+                            <button type="button" id="lk-vis-reset-btn"></button>
+                        </div>
+                        {% else %}
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                             <div>
                                 <div class="small fw-bold"><i class="bi bi-eye text-primary me-1"></i>Feld-Sichtbarkeit pro Ansicht</div>
@@ -115,6 +125,7 @@
                                 <tbody id="lk-visibility-matrix-body"></tbody>
                             </table>
                         </div>
+                        {% endif %}
                     </div>
                     <script>
                     (function () {
