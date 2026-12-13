@@ -443,6 +443,28 @@ def _parse_decimal(raw: str):
         return None
 
 
+def _sync_artwork_media_scope(entry, allow_editorial: bool, owner_user=None):
+    """Sync MediaAsset scope ('editorial' vs 'private') for a member artwork's cover & detail images."""
+    try:
+        from design_studio.models import MediaAsset
+    except Exception:
+        return
+    asset_ids = set()
+    if getattr(entry, "cover_media_asset_id", None):
+        asset_ids.add(entry.cover_media_asset_id)
+    for mid in entry.images.exclude(media_asset_id__isnull=True).values_list("media_asset_id", flat=True):
+        asset_ids.add(mid)
+    if not asset_ids:
+        return
+    target_scope = "editorial" if allow_editorial else "private"
+    qs = MediaAsset.objects.filter(id__in=asset_ids)
+    qs.update(scope=target_scope)
+    if allow_editorial and owner_user:
+        credit = (owner_user.get_full_name() or owner_user.username or "").strip()[:180]
+        if credit:
+            qs.filter(copyright_credit="").update(copyright_credit=credit)
+
+
 @login_required
 @require_POST
 def entry_save_view(request, pk, entry_id=None):
@@ -529,15 +551,18 @@ def entry_save_view(request, pk, entry_id=None):
             entry.cover_media_asset = None
         if "cover_image" in request.FILES:
             uploaded_cov = request.FILES["cover_image"]
+            _is_mw = tpl.slug == "meine-werke-tpl"
+            _mw_editorial = (request.POST.get("allow_editorial_use") or "").strip().lower() in ("1", "on", "true", "yes")
             try:
                 from design_studio.media_pipeline import process_and_store_media
                 entry.cover_media_asset = process_and_store_media(
                     uploaded_cov,
-                    category="gallery" if tpl.slug == "meine-werke-tpl" else "cards",
+                    category="gallery" if _is_mw else "cards",
                     orientation="landscape",
                     title=entry.title,
                     alt_text=entry.title,
                     user=request.user,
+                    scope=("editorial" if _mw_editorial else "private") if _is_mw else None,
                 )
             except Exception:
                 entry.cover_image = uploaded_cov
@@ -593,6 +618,8 @@ def entry_save_view(request, pk, entry_id=None):
             custom_data[key] = sanitize_rich_html((request.POST.get(form_key) or "").strip())
         else:
             custom_data[key] = (request.POST.get(form_key) or "").strip()
+    if tpl.slug == "meine-werke-tpl" and request.POST.get("allow_editorial_use_present") == "1":
+        custom_data["allow_editorial_use"] = (request.POST.get("allow_editorial_use") or "").strip().lower() in ("1", "on", "true", "yes")
     entry.custom_data_json = custom_data
     if tpl.use_position and "position" in request.POST:
         raw_pos = (request.POST.get("position") or "").strip()
@@ -615,6 +642,8 @@ def entry_save_view(request, pk, entry_id=None):
 
     if tpl.use_image:
         new_captions = request.POST.getlist("new_image_captions")
+        _is_mw_img = tpl.slug == "meine-werke-tpl"
+        _mw_editorial_img = bool((entry.custom_data_json or {}).get("allow_editorial_use"))
         for idx, img_file in enumerate(request.FILES.getlist("images")):
             if img_file.content_type not in _ARTWORK_ALLOWED_TYPES:
                 messages.warning(request, f"Bild „{img_file.name}“ übersprungen: Nur JPG, PNG oder WebP erlaubt.")
@@ -633,6 +662,7 @@ def entry_save_view(request, pk, entry_id=None):
                     title=cap or entry.title,
                     alt_text=cap or entry.title,
                     user=request.user,
+                    scope=("editorial" if _mw_editorial_img else "private") if _is_mw_img else None,
                 )
             except Exception:
                 ma = None
@@ -640,6 +670,9 @@ def entry_save_view(request, pk, entry_id=None):
                 EntryImage.objects.create(entry=entry, media_asset=ma, caption=cap)
             else:
                 EntryImage.objects.create(entry=entry, image=img_file, caption=cap)
+
+    if tpl.slug == "meine-werke-tpl" and request.POST.get("allow_editorial_use_present") == "1":
+        _sync_artwork_media_scope(entry, bool((entry.custom_data_json or {}).get("allow_editorial_use")), col.owner or request.user)
 
         for raw_gid in request.POST.getlist("add_gallery_media_asset_ids"):
             gid = (raw_gid or "").strip()
@@ -2103,6 +2136,11 @@ def meine_werke_view(request):
                 entry.subtitle = subtitle
                 entry.notes = notes
                 entry.visibility = visibility
+                allow_editorial = (request.POST.get("allow_editorial_use") or "").strip().lower() in ("1", "on", "true", "yes")
+                cdata = dict(entry.custom_data_json or {})
+                cdata["allow_editorial_use"] = allow_editorial
+                entry.custom_data_json = cdata
+                mw_scope = "editorial" if allow_editorial else "private"
                 if "cover_media_asset_id" in request.POST:
                     raw_maid = (request.POST.get("cover_media_asset_id") or "").strip()
                     if raw_maid:
@@ -2123,6 +2161,7 @@ def meine_werke_view(request):
                             title=entry.title,
                             alt_text=entry.title,
                             user=request.user,
+                            scope=mw_scope,
                         )
                     except Exception:
                         entry.cover_image = cover_file
@@ -2139,7 +2178,25 @@ def meine_werke_view(request):
                     except Exception:
                         pass
                 for img_file in images_ok:
-                    EntryImage.objects.create(entry=entry, image=img_file, caption="")
+                    ma = None
+                    try:
+                        from design_studio.media_pipeline import process_and_store_media
+                        ma = process_and_store_media(
+                            img_file,
+                            category="gallery",
+                            orientation="landscape",
+                            title=entry.title,
+                            alt_text=entry.title,
+                            user=request.user,
+                            scope=mw_scope,
+                        )
+                    except Exception:
+                        ma = None
+                    if ma:
+                        EntryImage.objects.create(entry=entry, media_asset=ma, caption="")
+                    else:
+                        EntryImage.objects.create(entry=entry, image=img_file, caption="")
+                _sync_artwork_media_scope(entry, allow_editorial, col.owner or request.user)
                 messages.success(request, "Werk gespeichert.")
                 return redirect(request.path)
 

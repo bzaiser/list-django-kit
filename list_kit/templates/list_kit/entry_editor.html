@@ -193,6 +193,17 @@
                         <option value="archived" {% if default_visibility == 'archived' %}selected{% endif %}>Archiviert</option>
                     </select>
                 </div>
+                {% if template.slug == 'meine-werke-tpl' %}
+                <input type="hidden" name="allow_editorial_use_present" value="1">
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" name="allow_editorial_use" value="1"
+                           id="cteAllowEditorialUse"
+                           {% if entry and entry.custom_data_json.allow_editorial_use %}checked{% endif %}>
+                    <label class="form-check-label small" for="cteAllowEditorialUse">
+                        Für Vereins-Redaktion freigeben <span class="text-muted">(News &amp; Programm)</span>
+                    </label>
+                </div>
+                {% endif %}
 
                 <div class="form-check form-switch mb-0">
                     <input class="form-check-input" type="checkbox" name="is_pinned" id="cteIsPinned" {% if entry and entry.is_pinned %}checked{% endif %}>
