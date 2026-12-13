@@ -98,9 +98,9 @@
         <div class="{% if ui.card_style == 'flat' %}border-bottom pb-2 h-100{% elif ui.card_style == 'subtle' %}card bg-body-tertiary border h-100{% else %}card shadow-sm h-100{% endif %}">
             <div class="card-body {% if ui.card_padding == 'none' %}p-0{% elif ui.card_padding == 'compact' or ui.density == 'compact' %}p-2{% elif ui.card_padding == 'spacious' %}p-4{% else %}p-3{% endif %} d-flex flex-column justify-content-between gap-2">
                 <div class="d-flex align-items-start gap-2">
-                    {% if can_edit and template.use_position and template.content_type != 'form_inbox' %}
-                    <span class="lk-entry-drag text-muted mt-1" style="cursor: grab;" title="{% trans 'Per Ziehen sortieren' %}"><i class="bi bi-grip-vertical"></i></span>
-                    {% endif %}
+                    {% if can_edit and template.content_type != 'form_inbox' %}{% if template.use_position or sort_by == 'position' or not sort_by %}
+                    <span class="lk-entry-drag text-muted mt-1" style="cursor: grab;" title="{% trans 'Per Ziehen sortieren (Reihenfolge wird sofort gespeichert)' %}"><i class="bi bi-grip-vertical"></i></span>
+                    {% endif %}{% endif %}
                     {% if can_edit and template.use_status and template.content_type != 'form_inbox' %}
                     <form method="post" action="{% url 'list_kit:entry_toggle' collection.id entry.id %}" class="mt-1">
                         {% csrf_token %}
@@ -908,6 +908,12 @@
                         'X-CSRFToken': getCsrf(),
                     },
                     body: JSON.stringify({ ids: ids }),
+                }).then(function (r) {
+                    if (r.ok && sortSel) {
+                        var prev = sortSel.style.borderColor;
+                        sortSel.style.borderColor = 'var(--bs-success, #198754)';
+                        setTimeout(function () { sortSel.style.borderColor = prev; }, 900);
+                    }
                 });
             },
         });
