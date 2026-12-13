@@ -19,6 +19,7 @@ urlpatterns = [
     path("<uuid:pk>/pdf/", views.collection_pdf_view, name="collection_pdf"),
     path("<uuid:pk>/export.csv", views.collection_export_csv_view, name="collection_export_csv"),
     path("submit/<uuid:pk>/", views.public_submit_view, name="public_submit"),
+    path("<uuid:pk>/edit/", views.collection_edit_view, name="collection_edit"),
     path("<uuid:pk>/delete/", views.collection_delete_view, name="collection_delete"),
     path("<uuid:pk>/entries/add/", views.entry_save_view, name="entry_add"),
     path("<uuid:pk>/entries/editor/", views.entry_editor_view, name="entry_editor_new"),

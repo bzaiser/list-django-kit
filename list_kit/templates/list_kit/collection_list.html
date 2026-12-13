@@ -158,7 +158,7 @@
     <div class="row g-3" id="lkColContainer">
         {% for col in regular_collections %}
         <div class="col-12 col-sm-6 col-lg-4 lk-col-item" data-kind="{{ col.kind_key }}" data-search="{{ col.title|lower }} {{ col.template.name|lower }} {{ col.kind_label|lower }}">
-            <a href="{% url 'list_kit:collection_detail' col.id %}" class="card h-100 text-decoration-none text-reset shadow-sm overflow-hidden" style="border-left: 4px solid var(--theme-state-{{ col.state_idx }}, var(--app-primary)) !important;">
+            <div class="card h-100 shadow-sm overflow-hidden position-relative" style="border-left: 4px solid var(--theme-state-{{ col.state_idx }}, var(--app-primary)) !important;">
                 <div class="card-body p-3 d-flex justify-content-between align-items-center gap-2">
                     <div class="min-w-0">
                         <div class="d-flex align-items-center gap-1 mb-1">
@@ -166,13 +166,40 @@
                             {% if col.is_public %}<i class="bi bi-globe2 text-success small" title="Öffentlich"></i>{% endif %}
                         </div>
                         <div class="fw-bold text-truncate">
-                            <i class="bi {{ col.template.icon|default:'bi-card-checklist' }} me-1" style="color: var(--theme-state-{{ col.state_idx }}, var(--app-primary));"></i>{{ col.title }}
+                            <a href="{% url 'list_kit:collection_detail' col.id %}" class="text-decoration-none text-reset stretched-link">
+                                <i class="bi {{ col.template.icon|default:'bi-card-checklist' }} me-1" style="color: var(--theme-state-{{ col.state_idx }}, var(--app-primary));"></i>{{ col.title }}
+                            </a>
                         </div>
-                        <div class="small text-muted text-truncate">{{ col.template.name }}</div>
+                        <div class="small text-muted text-truncate">{{ col.description|default:col.template.name }}</div>
                     </div>
-                    <span class="badge bg-body-secondary text-body border flex-shrink-0">{{ col.metric_label }}</span>
+                    <div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+                        <span class="badge bg-body-secondary text-body border">{{ col.metric_label }}</span>
+                        {% if request.user.is_staff or request.user.is_superuser or col.owner_id == request.user.id %}
+                        <div class="d-flex gap-1 position-relative z-1">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary py-0 px-1 lk-col-edit-btn"
+                                    title="{% trans 'Liste bearbeiten' %}"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#lkCollectionEditModal"
+                                    data-edit-url="{% url 'list_kit:collection_edit' col.id %}"
+                                    data-title="{{ col.title }}"
+                                    data-description="{{ col.description }}"
+                                    data-slug="{{ col.slug }}"
+                                    data-is-public="{% if col.is_public %}1{% else %}0{% endif %}"
+                                    data-allow-submit="{% if col.allow_public_submit %}1{% else %}0{% endif %}">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <form method="post" action="{% url 'list_kit:collection_delete' col.id %}" class="d-inline" onsubmit="return confirm('Liste „{{ col.title|escapejs }}“ und alle Einträge wirklich löschen?');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-1" title="{% trans 'Liste löschen' %}">
+                                    <i class="bi bi-trash3"></i>
+                                </button>
+                            </form>
+                        </div>
+                        {% endif %}
+                    </div>
                 </div>
-            </a>
+            </div>
         </div>
         {% empty %}
         <div class="col-12" id="lkColEmptyStatic">
@@ -204,6 +231,62 @@
         {% endfor %}
     </div>
 </section>
+
+<div class="modal fade" id="lkCollectionEditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="post" id="lkCollectionEditForm" class="modal-content rounded-4 shadow border">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <div class="modal-header py-2 px-3">
+                <h5 class="modal-title fs-6 fw-bold mb-0"><i class="bi bi-pencil-square text-primary me-2"></i>{% trans "Liste / Sammlung bearbeiten" %}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Schließen' %}"></button>
+            </div>
+            <div class="modal-body d-flex flex-column gap-3">
+                <div>
+                    <label class="form-label small fw-semibold mb-1">{% trans "Name der Liste" %}</label>
+                    <input type="text" name="title" id="lkColEditTitle" class="form-control form-control-sm" maxlength="200" required>
+                </div>
+                <div>
+                    <label class="form-label small fw-semibold mb-1">{% trans "Kurzbeschreibung (optional)" %}</label>
+                    <textarea name="description" id="lkColEditDesc" rows="2" class="form-control form-control-sm" maxlength="1000"></textarea>
+                </div>
+                <div class="form-check form-switch mb-0">
+                    <input type="checkbox" name="is_public" id="lkColEditPublic" class="form-check-input">
+                    <label class="form-check-label small fw-semibold" for="lkColEditPublic">{% trans "Öffentlich (auf der Webseite einbindbar)" %}</label>
+                </div>
+                <div class="form-check form-switch mb-0">
+                    <input type="checkbox" name="allow_public_submit" id="lkColEditSubmit" class="form-check-input">
+                    <label class="form-check-label small" for="lkColEditSubmit">{% trans "Öffentliche Einreichung / Formular erlauben" %}</label>
+                </div>
+                <div class="small text-muted">{% trans "Technischer Schlüssel (bleibt stabil für Website-Blöcke):" %} <code id="lkColEditSlug"></code></div>
+            </div>
+            <div class="modal-footer py-2 px-3">
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">{% trans "Abbrechen" %}</button>
+                <button type="submit" class="btn btn-sm btn-primary rounded-pill px-4 fw-semibold">{% trans "Speichern" %}</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.lk-col-edit-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var form = document.getElementById('lkCollectionEditForm');
+            if (form) form.action = btn.dataset.editUrl || '';
+            var t = document.getElementById('lkColEditTitle');
+            var d = document.getElementById('lkColEditDesc');
+            var p = document.getElementById('lkColEditPublic');
+            var s = document.getElementById('lkColEditSubmit');
+            var sl = document.getElementById('lkColEditSlug');
+            if (t) t.value = btn.dataset.title || '';
+            if (d) d.value = btn.dataset.description || '';
+            if (p) p.checked = btn.dataset.isPublic === '1';
+            if (s) s.checked = btn.dataset.allowSubmit === '1';
+            if (sl) sl.textContent = btn.dataset.slug || '';
+        });
+    });
+});
+</script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     var pills = document.querySelectorAll('#lkColFilterPills [data-col-filter]');

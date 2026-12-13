@@ -1043,6 +1043,28 @@ class ListKitTests(TestCase):
         leg_entry = Entry.objects.get(collection=legacy_col, title="Alt mit Cover")
         self.assertTrue(bool(leg_entry.cover_media_asset_id or leg_entry.cover_image))
 
+    def test_collection_edit_updates_title_description_and_visibility_keeping_slug(self):
+        self.client.force_login(self.user)
+        tpl = ListTemplate.objects.create(name="Galerie", slug="gal-edit-test", content_type="list")
+        col = Collection.objects.create(title="Alte Galerie", slug="alte-galerie", template=tpl, owner=self.user, is_public=False)
+
+        r_list = self.client.get(reverse("list_kit:collection_list"))
+        self.assertContains(r_list, reverse("list_kit:collection_edit", args=[col.id]))
+        self.assertContains(r_list, reverse("list_kit:collection_delete", args=[col.id]))
+
+        r_edit = self.client.post(reverse("list_kit:collection_edit", args=[col.id]), {
+            "title": "Neue Galerie 2026",
+            "description": "Sommerbilder",
+            "is_public": "on",
+            "next": reverse("list_kit:collection_list"),
+        })
+        self.assertEqual(r_edit.status_code, 302)
+        col.refresh_from_db()
+        self.assertEqual(col.title, "Neue Galerie 2026")
+        self.assertEqual(col.description, "Sommerbilder")
+        self.assertTrue(col.is_public)
+        self.assertEqual(col.slug, "alte-galerie")
+
 
 if __name__ == "__main__":
     import unittest

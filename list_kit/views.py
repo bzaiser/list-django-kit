@@ -401,6 +401,28 @@ def entry_reorder_view(request, pk):
 
 @login_required
 @require_POST
+def collection_edit_view(request, pk):
+    col = get_object_or_404(Collection, pk=pk)
+    if not (request.user.is_staff or request.user.is_superuser or (col.owner_id == request.user.id and _can_manage_collections(request.user))):
+        return HttpResponseForbidden()
+    title = (request.POST.get("title") or "").strip()[:200]
+    if not title:
+        messages.error(request, "Bitte einen Namen angeben.")
+    else:
+        col.title = title
+        col.description = (request.POST.get("description") or "").strip()[:1000]
+        col.is_public = request.POST.get("is_public") == "on"
+        col.allow_public_submit = request.POST.get("allow_public_submit") == "on"
+        col.save(update_fields=["title", "description", "is_public", "allow_public_submit", "updated_at"])
+        messages.success(request, f"Liste „{col.title}“ aktualisiert.")
+    next_url = (request.POST.get("next") or "").strip()
+    if next_url.startswith("/"):
+        return redirect(next_url)
+    return redirect("list_kit:collection_detail", pk=col.id)
+
+
+@login_required
+@require_POST
 def collection_delete_view(request, pk):
     col = get_object_or_404(Collection, pk=pk)
     if not (request.user.is_staff or request.user.is_superuser or (col.owner_id == request.user.id and _can_manage_collections(request.user))):

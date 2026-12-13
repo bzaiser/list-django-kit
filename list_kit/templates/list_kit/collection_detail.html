@@ -43,6 +43,9 @@
         </a>
         {% endif %}
         {% if request.user.is_staff or request.user.is_superuser or collection.owner_id == request.user.id %}
+        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#lkCollectionDetailEditModal" title="{% trans 'Name & Einstellungen der Liste bearbeiten' %}">
+            <i class="bi bi-pencil me-1"></i>{% trans "Liste bearbeiten" %}
+        </button>
         <form method="post" action="{% url 'list_kit:collection_delete' collection.id %}" class="d-inline" onsubmit="return confirm('Liste/Sammlung und alle Einträge wirklich löschen?');">
             {% csrf_token %}
             <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3" title="{% trans 'Liste / Sammlung löschen' %}">
@@ -920,4 +923,41 @@
     }
 })();
 </script>
+{% if request.user.is_staff or request.user.is_superuser or collection.owner_id == request.user.id %}
+<div class="modal fade" id="lkCollectionDetailEditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="post" action="{% url 'list_kit:collection_edit' collection.id %}" class="modal-content rounded-4 shadow border">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <div class="modal-header py-2 px-3">
+                <h5 class="modal-title fs-6 fw-bold mb-0"><i class="bi bi-pencil-square text-primary me-2"></i>{% trans "Liste / Sammlung bearbeiten" %}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Schließen' %}"></button>
+            </div>
+            <div class="modal-body d-flex flex-column gap-3">
+                <div>
+                    <label class="form-label small fw-semibold mb-1">{% trans "Name der Liste" %}</label>
+                    <input type="text" name="title" value="{{ collection.title }}" class="form-control form-control-sm" maxlength="200" required>
+                </div>
+                <div>
+                    <label class="form-label small fw-semibold mb-1">{% trans "Kurzbeschreibung (optional)" %}</label>
+                    <textarea name="description" rows="2" class="form-control form-control-sm" maxlength="1000">{{ collection.description }}</textarea>
+                </div>
+                <div class="form-check form-switch mb-0">
+                    <input type="checkbox" name="is_public" id="lkColDetEditPublic" class="form-check-input" {% if collection.is_public %}checked{% endif %}>
+                    <label class="form-check-label small fw-semibold" for="lkColDetEditPublic">{% trans "Öffentlich (auf der Webseite einbindbar)" %}</label>
+                </div>
+                <div class="form-check form-switch mb-0">
+                    <input type="checkbox" name="allow_public_submit" id="lkColDetEditSubmit" class="form-check-input" {% if collection.allow_public_submit %}checked{% endif %}>
+                    <label class="form-check-label small" for="lkColDetEditSubmit">{% trans "Öffentliche Einreichung / Formular erlauben" %}</label>
+                </div>
+                <div class="small text-muted">{% trans "Technischer Schlüssel (bleibt stabil für Website-Blöcke):" %} <code>{{ collection.slug }}</code></div>
+            </div>
+            <div class="modal-footer py-2 px-3">
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">{% trans "Abbrechen" %}</button>
+                <button type="submit" class="btn btn-sm btn-primary rounded-pill px-4 fw-semibold">{% trans "Speichern" %}</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
 {% endblock %}
