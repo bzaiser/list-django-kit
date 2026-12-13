@@ -855,6 +855,9 @@
         };
         const samples = sampleMap[ctypeVal] || ['Sommerfest im Garten', 'Jahresplanung 2026', 'Materialbestellung', '{% if ds_is_npo_profile %}Vorstandssitzung{% else %}Team-Meeting{% endif %}'];
 
+        const hasCoverPrev = activeKeys.includes('use_cover_image') || ctypeVal === 'news';
+        const hasGalleryPrev = activeKeys.includes('use_image');
+
         if (previewTarget === 'block') {
             const rows = getActiveMatrixRows().filter(r => r.vis.block);
             const hasSub = rows.some(r => r.ckey === 'subtitle');
@@ -864,6 +867,7 @@
                 .filter(r => !['subtitle', 'notes', 'start_date'].includes(r.ckey))
                 .map(r => renderRealisticField(r.fid, 0, false))
                 .join('');
+            const coverThumb = hasCoverPrev ? '<div class="mb-2">' + renderCoverThumbHtml(false) + '</div>' : '';
             box.className = 'row g-2';
             if (ctypeVal === 'faq') {
                 box.innerHTML =
@@ -877,7 +881,8 @@
             } else {
                 box.innerHTML = samples.slice(0, 2).map((title, idx) => (
                     '<div class="col-6"><div class="card shadow-sm h-100"><div class="card-body p-3 d-flex flex-column justify-content-between gap-2">' +
-                    '<div><strong class="d-block mb-1">' + escHtml(title) + '</strong>' +
+                    '<div>' + coverThumb +
+                    '<strong class="d-block mb-1">' + escHtml(title) + '</strong>' +
                     (hasSub ? '<div class="small fw-medium text-body-secondary mb-1">Kurzer Teaser-Untertitel</div>' : '') +
                     (hasNotes ? '<div class="small text-muted mb-1">Kurzer Auszug aus dem Beitrag …</div>' : '') +
                     (extraChips ? '<div class="d-flex flex-wrap gap-1 mt-1">' + extraChips + '</div>' : '') +
@@ -901,6 +906,15 @@
                 .filter(r => !['subtitle', 'notes', 'start_date'].includes(r.ckey))
                 .map(r => renderRealisticField(r.fid, 0, false))
                 .join('');
+            const detailCover = hasCoverPrev ? renderCoverThumbHtml(false) : '';
+            const detailGal = hasGalleryPrev
+                ? '<div class="d-flex gap-2 pt-2 border-top"><span class="badge bg-body-secondary text-body border"><i class="bi bi-images me-1"></i>Weitere Bilder (Galerie)</span></div>'
+                : '';
+            const bodyRow = detailCover
+                ? '<div class="d-flex flex-column flex-sm-row gap-3 align-items-start">' + detailCover +
+                  (hasNotes ? '<div class="small text-body flex-grow-1">Vollständiger Beitragstext mit allen Informationen und Details zum Eintrag.</div>' : '') +
+                  '</div>'
+                : (hasNotes ? '<div class="small text-body">Vollständiger Beitragstext mit allen Informationen und Details zum Eintrag.</div>' : '');
             box.className = '';
             box.innerHTML =
                 '<div class="card shadow-sm"><div class="card-body p-3 d-flex flex-column gap-2">' +
@@ -908,7 +922,8 @@
                 '<div class="h5 fw-bold mb-0">' + escHtml(samples[0]) + '</div>' +
                 (hasSub ? '<div class="small fw-medium text-body-secondary">Untertitel auf der Detailseite</div>' : '') +
                 (extraChips ? '<div class="d-flex flex-wrap gap-2 py-1">' + extraChips + '</div>' : '') +
-                (hasNotes ? '<div class="small text-body">Vollständiger Beitragstext mit allen Informationen und Details zum Eintrag.</div>' : '') +
+                bodyRow +
+                detailGal +
                 '</div></div>';
             if (metaEl) metaEl.textContent = 'Website-Detailseite (' + rows.length + ' Felder aktiv)';
             return;
