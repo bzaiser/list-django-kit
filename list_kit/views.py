@@ -1301,6 +1301,173 @@ def entry_confirm_view(request, pk, entry_id):
     return redirect("list_kit:collection_detail", pk=col.id)
 
 
+def _parse_family_members_text(raw_text: str) -> list[dict]:
+    """Zerlegt Zeilen wie 'Mustermann, Erika, erika@mail.de, 1985-04-12' in strukturierte Vorschläge."""
+    out = []
+    for raw_line in (raw_text or "").splitlines():
+        line = raw_line.strip(" -•*\t")
+        if not line:
+            continue
+        parts = [p.strip() for p in line.replace(";", ",").split(",") if p.strip()]
+        if not parts:
+            continue
+        email = ""
+        bday = ""
+        name_parts = []
+        for p in parts:
+            if "@" in p and "." in p and not email:
+                email = p[:140]
+            elif len(p) >= 8 and (p[4:5] == "-" or p[2:3] == ".") and any(ch.isdigit() for ch in p) and not bday:
+                if len(p) == 10 and p[2] == "." and p[5] == ".":
+                    dd, mm, yyyy = p[:2], p[3:5], p[6:10]
+                    if dd.isdigit() and mm.isdigit() and yyyy.isdigit():
+                        bday = f"{yyyy}-{mm}-{dd}"
+                else:
+                    bday = p[:10]
+            else:
+                name_parts.append(p)
+        if len(name_parts) >= 2:
+            last_name, first_name = name_parts[0][:80], name_parts[1][:80]
+        elif len(name_parts) == 1:
+            tokens = name_parts[0].split(" ", 1)
+            if len(tokens) == 2:
+                first_name, last_name = tokens[0][:80], tokens[1][:80]
+            else:
+                first_name, last_name = tokens[0][:80], ""
+        else:
+            continue
+        out.append({
+            "first_name": first_name,
+            "last_name": last_name,
+            "email": email,
+            "birth_date": bday,
+        })
+    return out
+
+
+def _extract_entry_person_data(col, entry) -> dict:
+    data = dict(entry.custom_data_json or {})
+    first = (data.get("vorname") or "").strip()
+    last = (data.get("nachname") or "").strip()
+    if not first and data.get("absender_name"):
+        parts = str(data["absender_name"]).strip().split(" ", 1)
+        first = parts[0]
+        last = parts[1] if len(parts) > 1 else ""
+    first = (first or entry.title or "Neu")[:80]
+    last = last[:80]
+    email = (data.get("absender_email") or data.get("email") or "").strip()[:140]
+    phone = (data.get("telefon") or "").strip()[:60]
+    mobile = (data.get("mobiltelefon") or data.get("mobile") or "").strip()[:60]
+    birth_date = (data.get("geburtstag") or "").strip()[:10]
+    street = (data.get("strasse") or "").strip()[:140]
+    plz_ort = (data.get("plz_ort") or "").strip()
+    plz, city = "", plz_ort
+    if plz_ort:
+        p_parts = plz_ort.split(" ", 1)
+        if len(p_parts) == 2 and p_parts[0].isdigit():
+            plz, city = p_parts[0][:24], p_parts[1][:80]
+
+    raw_mitgliedsart = str(data.get("mitgliedsart") or "").strip()
+    raw_beitrag = str(data.get("beitrag_eur") or "").strip().replace(",", ".")
+    raw_sepa = data.get("einzugsermaechtigung")
+    sepa_active = bool(raw_sepa) and str(raw_sepa).strip().lower() not in ("false", "0", "nein", "no", "")
+    iban = "".join(str(data.get("iban") or "").upper().split())[:40]
+    bic = "".join(str(data.get("bank_bic") or "").upper().split())[:20]
+    portal_wanted = str(data.get("portal_zugang") or "").strip().lower() in ("ja", "yes", "1", "true")
+    entry_date_str = entry.created_at.date().isoformat() if getattr(entry, "created_at", None) else timezone.localdate().isoformat()
+
+    matched_tariff = None
+    tariffs = []
+    try:
+        from django.apps import apps
+        if apps.is_installed("finance_kit"):
+            from finance_kit.models import MembershipTariff
+            from finance_kit.services import match_tariff_from_text, seed_default_tariffs
+            seed_default_tariffs()
+            tariffs = [
+                {
+                    "slug": t.slug,
+                    "name": t.name,
+                    "annual_amount": f"{t.annual_amount:.2f}",
+                    "is_family": t.is_family,
+                }
+                for t in MembershipTariff.objects.filter(is_active=True).order_by("sort_order", "name")
+            ]
+            mt = match_tariff_from_text(raw_mitgliedsart)
+            if mt:
+                matched_tariff = mt.slug
+    except Exception:
+        pass
+
+    custom_fee = ""
+    if raw_beitrag:
+        try:
+            from decimal import Decimal
+            parsed_amt = Decimal(raw_beitrag)
+            matched_amt = next((Decimal(t["annual_amount"]) for t in tariffs if t["slug"] == matched_tariff), None)
+            if parsed_amt > Decimal("0.00") and (matched_amt is None or parsed_amt != matched_amt):
+                custom_fee = f"{parsed_amt:.2f}"
+        except Exception:
+            pass
+
+    family_members = _parse_family_members_text(str(data.get("familienmitglieder") or ""))
+    return {
+        "first_name": first,
+        "last_name": last,
+        "email": email,
+        "phone": phone,
+        "mobile": mobile,
+        "birth_date": birth_date,
+        "street": street,
+        "postal_code": plz,
+        "city": city[:80],
+        "membership_status": "active",
+        "membership_tariff_slug": matched_tariff or "",
+        "raw_mitgliedsart": raw_mitgliedsart,
+        "custom_fee_amount": custom_fee,
+        "member_since": entry_date_str,
+        "sepa_mandate_active": sepa_active,
+        "iban": iban,
+        "bic": bic,
+        "sepa_mandate_date": entry_date_str if sepa_active else "",
+        "create_portal_user": portal_wanted,
+        "tariffs": tariffs,
+        "family_members": family_members,
+        "current_year": timezone.localdate().year,
+    }
+
+
+@login_required
+def entry_create_person_preview_view(request, pk, entry_id):
+    col = get_object_or_404(Collection, pk=pk)
+    if not _user_can_access_collection(request.user, col, write=True):
+        return HttpResponseForbidden()
+    entry = get_object_or_404(Entry, pk=entry_id, collection=col)
+    payload = _extract_entry_person_data(col, entry)
+    duplicates = []
+    try:
+        from domain_kit.models import Person
+        dup_q = Q()
+        if payload["email"]:
+            dup_q |= Q(email__iexact=payload["email"])
+        if payload["first_name"] and payload["last_name"]:
+            dup_q |= Q(first_name__iexact=payload["first_name"], last_name__iexact=payload["last_name"])
+        if dup_q:
+            for p in Person.objects.filter(dup_q).distinct()[:5]:
+                duplicates.append({
+                    "id": p.id,
+                    "full_name": p.full_name,
+                    "email": p.email,
+                    "membership_status": p.membership_status,
+                    "membership_tariff_slug": p.membership_tariff_slug,
+                })
+    except Exception:
+        pass
+    payload["duplicates"] = duplicates
+    payload["submit_url"] = reverse("list_kit:entry_create_person", args=[col.id, entry.id])
+    return JsonResponse(payload)
+
+
 @login_required
 @require_POST
 def entry_create_person_view(request, pk, entry_id):
@@ -1315,26 +1482,58 @@ def entry_create_person_view(request, pk, entry_id):
         return redirect("list_kit:collection_detail", pk=col.id)
 
     from datetime import date as _date
+    from decimal import Decimal
 
+    extracted = _extract_entry_person_data(col, entry)
     data = dict(entry.custom_data_json or {})
-    first = (data.get("vorname") or "").strip()
-    last = (data.get("nachname") or "").strip()
-    if not first and data.get("absender_name"):
-        parts = str(data["absender_name"]).strip().split(" ", 1)
-        first = parts[0]
-        last = parts[1] if len(parts) > 1 else ""
-    first = (first or entry.title or "Neu")[:80]
-    email = (data.get("absender_email") or data.get("email") or "").strip()[:140]
-    phone = (data.get("telefon") or "").strip()[:60]
-    mobile = (data.get("mobiltelefon") or data.get("mobile") or "").strip()[:60]
+    from_modal = request.POST.get("from_adopt_modal") == "1"
 
+    first = ((request.POST.get("first_name", "") if from_modal else extracted["first_name"]) or "").strip()[:80] or "Neu"
+    last = ((request.POST.get("last_name", "") if from_modal else extracted["last_name"]) or "").strip()[:80]
+    email = ((request.POST.get("email", "") if from_modal else extracted["email"]) or "").strip()[:140]
+    phone = ((request.POST.get("phone", "") if from_modal else extracted["phone"]) or "").strip()[:60]
+    mobile = ((request.POST.get("mobile", "") if from_modal else extracted["mobile"]) or "").strip()[:60]
+
+    raw_bday = ((request.POST.get("birth_date", "") if from_modal else extracted["birth_date"]) or "").strip()
     birth_date = None
-    raw_bday = (data.get("geburtstag") or "").strip()
     if raw_bday:
         try:
             birth_date = _date.fromisoformat(raw_bday[:10])
         except ValueError:
             birth_date = None
+
+    m_status = ((request.POST.get("membership_status", "active") if from_modal else extracted["membership_status"]) or "active").strip()
+    if m_status not in ("none", "active", "paused", "former"):
+        m_status = "active"
+    tariff_slug = ((request.POST.get("membership_tariff_slug", "") if from_modal else extracted["membership_tariff_slug"]) or "").strip()[:80]
+    raw_cfee = ((request.POST.get("custom_fee_amount", "") if from_modal else extracted["custom_fee_amount"]) or "").strip().replace(",", ".")
+    custom_fee_amount = None
+    if raw_cfee:
+        try:
+            custom_fee_amount = Decimal(raw_cfee)
+        except Exception:
+            custom_fee_amount = None
+
+    raw_msince = ((request.POST.get("member_since", "") if from_modal else extracted["member_since"]) or "").strip()
+    member_since = None
+    if raw_msince:
+        try:
+            member_since = _date.fromisoformat(raw_msince[:10])
+        except ValueError:
+            member_since = timezone.localdate()
+
+    sepa_active = bool(request.POST.get("sepa_mandate_active")) if from_modal else extracted["sepa_mandate_active"]
+    iban = "".join(((request.POST.get("iban", "") if from_modal else extracted["iban"]) or "").upper().split())[:40]
+    bic = "".join(((request.POST.get("bic", "") if from_modal else extracted["bic"]) or "").upper().split())[:20]
+    raw_mdate = ((request.POST.get("sepa_mandate_date", "") if from_modal else extracted["sepa_mandate_date"]) or "").strip()
+    sepa_mandate_date = None
+    if raw_mdate:
+        try:
+            sepa_mandate_date = _date.fromisoformat(raw_mdate[:10])
+        except ValueError:
+            sepa_mandate_date = None
+    elif sepa_active:
+        sepa_mandate_date = member_since or timezone.localdate()
 
     note_lines = [f"Übernommen aus {col.title}: {entry.title}"]
     for key, lbl in (
@@ -1356,40 +1555,155 @@ def entry_create_person_view(request, pk, entry_id):
     if (entry.notes or "").strip():
         note_lines.append(f"Bemerkungen: {entry.notes.strip()}")
 
-    person = Person.objects.create(
-        first_name=first,
-        last_name=last[:80],
-        display_name=f"{first} {last}".strip()[:140],
-        email=email,
-        phone=phone,
-        mobile=mobile,
-        birth_date=birth_date,
-        notes="\n".join(note_lines),
-    )
+    adopt_mode = (request.POST.get("adopt_mode") or "create").strip()
+    existing_pid = (request.POST.get("existing_person_id") or "").strip()
+    updated_existing = False
+    if adopt_mode == "update" and existing_pid.isdigit():
+        person = get_object_or_404(Person, pk=int(existing_pid))
+        if first and not person.first_name:
+            person.first_name = first
+        if last and not person.last_name:
+            person.last_name = last
+        if email and not person.email:
+            person.email = email
+        if phone and not person.phone:
+            person.phone = phone
+        if mobile and not person.mobile:
+            person.mobile = mobile
+        if birth_date and not person.birth_date:
+            person.birth_date = birth_date
+        person.membership_status = m_status
+        if tariff_slug:
+            person.membership_tariff_slug = tariff_slug
+        if custom_fee_amount is not None:
+            person.custom_fee_amount = custom_fee_amount
+        if member_since and not person.member_since:
+            person.member_since = member_since
+        if sepa_active:
+            person.sepa_mandate_active = True
+            if iban:
+                person.iban = iban
+            if bic:
+                person.bic = bic
+            if sepa_mandate_date and not person.sepa_mandate_date:
+                person.sepa_mandate_date = sepa_mandate_date
+        person.notes = ((person.notes + "\n\n") if person.notes else "") + "\n".join(note_lines)
+        person.save()
+        updated_existing = True
+    else:
+        person = Person.objects.create(
+            first_name=first,
+            last_name=last,
+            display_name=f"{first} {last}".strip()[:140],
+            email=email,
+            phone=phone,
+            mobile=mobile,
+            birth_date=birth_date,
+            membership_status=m_status,
+            membership_tariff_slug=tariff_slug,
+            custom_fee_amount=custom_fee_amount,
+            member_since=member_since,
+            sepa_mandate_active=sepa_active,
+            iban=iban,
+            bic=bic,
+            sepa_mandate_date=sepa_mandate_date,
+            notes="\n".join(note_lines),
+        )
+    if person.sepa_mandate_active and person.iban and not person.sepa_mandate_ref:
+        person.sepa_mandate_ref = f"M-{person.id:05d}"
+        person.save(update_fields=["sepa_mandate_ref"])
+
     from design_studio.permissions import is_npo_profile
     if is_npo_profile() or col.template.slug == "mitgliedsantrag":
         member_role, _ = Role.objects.get_or_create(name="Mitglied")
         person.roles.add(member_role)
-    street = (data.get("strasse") or "").strip()[:140]
-    plz_ort = (data.get("plz_ort") or "").strip()
-    if street or plz_ort:
-        plz, city = "", plz_ort
-        parts = plz_ort.split(" ", 1)
-        if len(parts) == 2 and parts[0].isdigit():
-            plz, city = parts[0][:24], parts[1][:80]
+
+    street = ((request.POST.get("street", "") if from_modal else extracted["street"]) or "").strip()[:140]
+    plz = ((request.POST.get("postal_code", "") if from_modal else extracted["postal_code"]) or "").strip()[:24]
+    city = ((request.POST.get("city", "") if from_modal else extracted["city"]) or "").strip()[:80]
+    if (street or city) and not (updated_existing and person.addresses.exists()):
         Address.objects.create(
             person=person,
             label="Hauptadresse",
             street=street,
             postal_code=plz,
-            city=city[:80],
+            city=city,
             is_primary=True,
         )
+
+    # Optionale Familienmitglieder (beitragsfrei verknüpft)
+    fam_created = 0
+    raw_fam_json = (request.POST.get("family_members_json") or "").strip()
+    if raw_fam_json:
+        try:
+            fam_items = json.loads(raw_fam_json)
+            member_role, _ = Role.objects.get_or_create(name="Mitglied")
+            for fm in fam_items:
+                if not isinstance(fm, dict) or not fm.get("include"):
+                    continue
+                ffn = (fm.get("first_name") or "").strip()[:80]
+                fln = (fm.get("last_name") or last or "").strip()[:80]
+                if not ffn and not fln:
+                    continue
+                fbday = None
+                if fm.get("birth_date"):
+                    try:
+                        fbday = _date.fromisoformat(str(fm["birth_date"])[:10])
+                    except ValueError:
+                        fbday = None
+                fam_p = Person.objects.create(
+                    first_name=ffn or "Familienmitglied",
+                    last_name=fln,
+                    display_name=f"{ffn} {fln}".strip()[:140],
+                    email=(fm.get("email") or "").strip()[:140],
+                    birth_date=fbday,
+                    membership_status="active",
+                    membership_tariff_slug=tariff_slug,
+                    custom_fee_amount=Decimal("0.00"),
+                    member_since=member_since,
+                    family_primary_person=person,
+                    notes=f"Familienmitglied zu {person.full_name} (übernommen aus {col.title})",
+                )
+                fam_p.roles.add(member_role)
+                fam_created += 1
+        except Exception:
+            pass
+
+    # Optional: Beitrag für aktuelles Jahr direkt in finance_kit anlegen
+    fee_created_hint = ""
+    if request.POST.get("create_current_year_fee") == "1":
+        try:
+            from django.apps import apps
+            if apps.is_installed("finance_kit"):
+                from finance_kit.models import MembershipFee, MembershipTariff
+                cur_year = timezone.localdate().year
+                tariff_obj = MembershipTariff.objects.filter(slug=person.membership_tariff_slug).first() if person.membership_tariff_slug else None
+                amt = person.custom_fee_amount if person.custom_fee_amount is not None else (tariff_obj.annual_amount if tariff_obj else Decimal("0.00"))
+                if amt > Decimal("0.00"):
+                    _, f_new = MembershipFee.objects.get_or_create(
+                        year=cur_year,
+                        person_ref=f"person:{person.id}",
+                        defaults={
+                            "person_name": person.full_name,
+                            "tariff_slug": person.membership_tariff_slug,
+                            "tariff_label": tariff_obj.name if tariff_obj else (person.membership_tariff_slug or "Standard"),
+                            "amount": amt,
+                            "payment_method": "sepa" if (person.sepa_mandate_active and person.iban) else "transfer",
+                        },
+                    )
+                    if f_new:
+                        fee_created_hint = f" · Beitrag {cur_year} ({amt:.2f} €) angelegt"
+        except Exception:
+            pass
+
     data["created_person_id"] = person.id
     entry.custom_data_json = data
     entry.save(update_fields=["custom_data_json", "updated_at"])
 
-    if request.POST.get("create_portal_user") == "1":
+    fam_hint = f" · {fam_created} Familienmitglied(er) verknüpft" if fam_created else ""
+    verb = "aktualisiert" if updated_existing else "angelegt"
+
+    if request.POST.get("create_portal_user") == "1" and not person.user_id:
         from django.contrib.auth import get_user_model
         from django.contrib.auth.models import Group
         from django.utils.crypto import get_random_string
@@ -1420,10 +1734,10 @@ def entry_create_person_view(request, pk, entry_id):
         person.save(update_fields=["user"])
         messages.success(
             request,
-            f"Person „{person.full_name}“ + Portal-Login „{uname}“ (Start-Passwort: {raw_pw}) angelegt.",
+            f"Person „{person.full_name}“ {verb} + Portal-Login „{uname}“ (Start-Passwort: {raw_pw}){fam_hint}{fee_created_hint}.",
         )
     else:
-        messages.success(request, f"Person „{person.full_name}“ (ohne Portal-Login) angelegt.")
+        messages.success(request, f"Person „{person.full_name}“ {verb}{fam_hint}{fee_created_hint}.")
     return redirect("list_kit:collection_detail", pk=col.id)
 
 

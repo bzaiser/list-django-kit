@@ -322,13 +322,13 @@
                             {% endif %}
                         {% endif %}
                         {% if can_create_person_from_entry and not entry.custom_data_json.created_person_id %}
-                        <form method="post" action="{% url 'list_kit:entry_create_person' collection.id entry.id %}" class="d-inline-flex align-items-center gap-1">
-                            {% csrf_token %}
-                            <label class="small text-muted mb-0" title="Portal-Login mitanlegen">
-                                <input type="checkbox" name="create_portal_user" value="1" class="form-check-input me-1" {% if entry.custom_data_json.portal_zugang == 'Ja' %}checked{% endif %}>Login
-                            </label>
-                            <button type="submit" class="btn btn-sm btn-outline-primary py-0 px-2" title="Als Person anlegen"><i class="bi bi-person-plus"></i></button>
-                        </form>
+                        <button type="button"
+                                class="btn btn-sm btn-outline-primary py-0 px-2"
+                                data-adopt-preview-url="{% url 'list_kit:entry_create_person_preview' collection.id entry.id %}"
+                                onclick="lkOpenAdoptPersonModal(this)"
+                                title="Daten prüfen und als Person übernehmen">
+                            <i class="bi bi-person-plus me-1"></i>Übernehmen
+                        </button>
                         {% endif %}
                         {% endif %}
                         {% if template.content_type == 'news' and news_view_mode != 'archive' %}
@@ -961,5 +961,216 @@
         </form>
     </div>
 </div>
+{% endif %}
+{% if can_create_person_from_entry %}
+<div class="modal fade" id="lkAdoptPersonModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <form method="post" id="lkAdoptPersonForm" class="modal-content rounded-4 shadow border">
+            {% csrf_token %}
+            <input type="hidden" name="from_adopt_modal" value="1">
+            <input type="hidden" name="family_members_json" id="lkAdoptFamilyJson" value="">
+            <div class="modal-header py-2 px-3">
+                <h5 class="modal-title fs-6 fw-bold mb-0"><i class="bi bi-person-check text-primary me-2"></i>Antrag prüfen &amp; als Person übernehmen</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+            </div>
+            <div class="modal-body p-3 d-flex flex-column gap-3">
+                <div id="lkAdoptDupBox" class="alert alert-warning small py-2 mb-0 d-none">
+                    <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle me-1"></i>Mögliche Dublette gefunden!</div>
+                    <div class="mb-2">Es existiert bereits mindestens eine Person mit gleicher E-Mail oder gleichem Namen:</div>
+                    <div class="d-flex flex-column gap-1" id="lkAdoptDupChoices"></div>
+                </div>
+
+                <div class="row g-2">
+                    <div class="col-6 col-md-4"><label class="form-label small mb-1">Vorname</label><input type="text" name="first_name" id="lkAdFirst" class="form-control form-control-sm" required></div>
+                    <div class="col-6 col-md-4"><label class="form-label small mb-1">Nachname</label><input type="text" name="last_name" id="lkAdLast" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label small mb-1">E-Mail</label><input type="email" name="email" id="lkAdEmail" class="form-control form-control-sm"></div>
+                    <div class="col-6 col-md-4"><label class="form-label small mb-1">Telefon</label><input type="text" name="phone" id="lkAdPhone" class="form-control form-control-sm"></div>
+                    <div class="col-6 col-md-4"><label class="form-label small mb-1">Mobil</label><input type="text" name="mobile" id="lkAdMobile" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label small mb-1">Geburtstag</label><input type="date" name="birth_date" id="lkAdBday" class="form-control form-control-sm"></div>
+                    <div class="col-md-5"><label class="form-label small mb-1">Straße &amp; Hausnr.</label><input type="text" name="street" id="lkAdStreet" class="form-control form-control-sm"></div>
+                    <div class="col-4 col-md-2"><label class="form-label small mb-1">PLZ</label><input type="text" name="postal_code" id="lkAdPlz" class="form-control form-control-sm"></div>
+                    <div class="col-8 col-md-5"><label class="form-label small mb-1">Ort</label><input type="text" name="city" id="lkAdCity" class="form-control form-control-sm"></div>
+                </div>
+
+                <div class="border-top pt-2">
+                    <div class="small fw-bold text-primary mb-2"><i class="bi bi-card-checklist me-1"></i>Mitgliedschaft &amp; Beitragstarif</div>
+                    <div class="row g-2">
+                        <div class="col-md-3">
+                            <label class="form-label small mb-1">Status</label>
+                            <select name="membership_status" id="lkAdMStatus" class="form-select form-select-sm">
+                                <option value="active" selected>Aktives Mitglied</option>
+                                <option value="paused">Ruhend</option>
+                                <option value="none">Kein Mitglied</option>
+                            </select>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small mb-1">Beitragstarif</label>
+                            <select name="membership_tariff_slug" id="lkAdTariff" class="form-select form-select-sm"></select>
+                            <div class="form-text small" id="lkAdRawArt"></div>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label small mb-1">Sonderbetrag</label>
+                            <input type="number" step="0.01" min="0" name="custom_fee_amount" id="lkAdCFee" class="form-control form-control-sm" placeholder="Tarif">
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label small mb-1">Eintritt</label>
+                            <input type="date" name="member_since" id="lkAdSince" class="form-control form-control-sm">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="border-top pt-2">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-bold text-primary"><i class="bi bi-bank me-1"></i>SEPA-Bankeinzug</span>
+                        <div class="form-check form-switch mb-0">
+                            <input type="checkbox" name="sepa_mandate_active" value="1" id="lkAdSepa" class="form-check-input">
+                            <label class="form-check-label small fw-semibold" for="lkAdSepa">Einzugsermächtigung aktiv</label>
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-md-5"><label class="form-label small mb-1">IBAN</label><input type="text" name="iban" id="lkAdIban" class="form-control form-control-sm font-monospace"></div>
+                        <div class="col-6 col-md-4"><label class="form-label small mb-1">BIC / Bank</label><input type="text" name="bic" id="lkAdBic" class="form-control form-control-sm font-monospace"></div>
+                        <div class="col-6 col-md-3"><label class="form-label small mb-1">Mandatsdatum</label><input type="date" name="sepa_mandate_date" id="lkAdMDate" class="form-control form-control-sm"></div>
+                    </div>
+                </div>
+
+                <div id="lkAdoptFamBox" class="border-top pt-2 d-none">
+                    <div class="small fw-bold text-primary mb-2"><i class="bi bi-people me-1"></i>Familienmitglieder (beitragsfrei mitanlegen)</div>
+                    <div id="lkAdoptFamList" class="d-flex flex-column gap-1 small"></div>
+                </div>
+
+                <div class="border-top pt-2 d-flex flex-wrap gap-3">
+                    <div class="form-check form-switch mb-0">
+                        <input type="checkbox" name="create_current_year_fee" value="1" id="lkAdFeeNow" class="form-check-input" checked>
+                        <label class="form-check-label small fw-semibold" for="lkAdFeeNow" id="lkAdFeeNowLbl">Mitgliedsbeitrag für aktuelles Jahr direkt anlegen</label>
+                    </div>
+                    <div class="form-check form-switch mb-0">
+                        <input type="checkbox" name="create_portal_user" value="1" id="lkAdPortal" class="form-check-input">
+                        <label class="form-check-label small fw-semibold" for="lkAdPortal">Portal-Login mitanlegen</label>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer py-2 px-3">
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">Abbrechen</button>
+                <button type="submit" class="btn btn-sm btn-primary rounded-pill px-4 fw-semibold"><i class="bi bi-check2 me-1"></i>Bestätigen &amp; übernehmen</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+window.lkOpenAdoptPersonModal = function (btn) {
+    var url = btn.getAttribute('data-adopt-preview-url');
+    if (!url) return;
+    fetch(url, { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+            var form = document.getElementById('lkAdoptPersonForm');
+            form.action = d.submit_url;
+            document.getElementById('lkAdFirst').value = d.first_name || '';
+            document.getElementById('lkAdLast').value = d.last_name || '';
+            document.getElementById('lkAdEmail').value = d.email || '';
+            document.getElementById('lkAdPhone').value = d.phone || '';
+            document.getElementById('lkAdMobile').value = d.mobile || '';
+            document.getElementById('lkAdBday').value = d.birth_date || '';
+            document.getElementById('lkAdStreet').value = d.street || '';
+            document.getElementById('lkAdPlz').value = d.postal_code || '';
+            document.getElementById('lkAdCity').value = d.city || '';
+            document.getElementById('lkAdMStatus').value = d.membership_status || 'active';
+            document.getElementById('lkAdCFee').value = d.custom_fee_amount || '';
+            document.getElementById('lkAdSince').value = d.member_since || '';
+            document.getElementById('lkAdSepa').checked = !!d.sepa_mandate_active;
+            document.getElementById('lkAdIban').value = d.iban || '';
+            document.getElementById('lkAdBic').value = d.bic || '';
+            document.getElementById('lkAdMDate').value = d.sepa_mandate_date || '';
+            document.getElementById('lkAdPortal').checked = !!d.create_portal_user;
+            document.getElementById('lkAdFeeNow').checked = true;
+            document.getElementById('lkAdFeeNowLbl').textContent = 'Mitgliedsbeitrag für ' + (d.current_year || '') + ' direkt anlegen';
+            document.getElementById('lkAdRawArt').textContent = d.raw_mitgliedsart ? ('Im Antrag gewählt: ' + d.raw_mitgliedsart) : '';
+
+            var tSel = document.getElementById('lkAdTariff');
+            tSel.innerHTML = '<option value="">— Kein Tarif —</option>';
+            (d.tariffs || []).forEach(function (t) {
+                var opt = document.createElement('option');
+                opt.value = t.slug;
+                opt.textContent = t.name + ' (' + t.annual_amount.replace('.', ',') + ' €/J.)';
+                if (t.slug === d.membership_tariff_slug) opt.selected = true;
+                tSel.appendChild(opt);
+            });
+
+            var dupBox = document.getElementById('lkAdoptDupBox');
+            var dupList = document.getElementById('lkAdoptDupChoices');
+            dupList.innerHTML = '';
+            if (d.duplicates && d.duplicates.length) {
+                dupBox.classList.remove('d-none');
+                d.duplicates.forEach(function (dp, idx) {
+                    var lbl = document.createElement('label');
+                    lbl.className = 'form-check-label d-block';
+                    lbl.innerHTML = '<input type="radio" class="form-check-input me-1" name="adopt_mode_choice" value="update:' + dp.id + '"' + (idx === 0 ? ' checked' : '') + '> <strong>Bestehende Person aktualisieren:</strong> ' + dp.full_name + (dp.email ? ' (' + dp.email + ')' : '');
+                    dupList.appendChild(lbl);
+                });
+                var newLbl = document.createElement('label');
+                newLbl.className = 'form-check-label d-block mt-1';
+                newLbl.innerHTML = '<input type="radio" class="form-check-input me-1" name="adopt_mode_choice" value="create:"> Trotzdem als neue Person anlegen';
+                dupList.appendChild(newLbl);
+            } else {
+                dupBox.classList.add('d-none');
+            }
+
+            var famBox = document.getElementById('lkAdoptFamBox');
+            var famList = document.getElementById('lkAdoptFamList');
+            famList.innerHTML = '';
+            if (d.family_members && d.family_members.length) {
+                famBox.classList.remove('d-none');
+                d.family_members.forEach(function (fm, idx) {
+                    var row = document.createElement('div');
+                    row.className = 'd-flex flex-wrap align-items-center gap-2 p-2 border rounded-3 bg-body-tertiary';
+                    row.innerHTML =
+                        '<input type="checkbox" class="form-check-input lk-fam-chk" checked data-idx="' + idx + '">' +
+                        '<input type="text" class="form-control form-control-sm lk-fam-fn" style="width:120px" placeholder="Vorname" value="' + (fm.first_name || '').replace(/"/g, '&quot;') + '">' +
+                        '<input type="text" class="form-control form-control-sm lk-fam-ln" style="width:120px" placeholder="Nachname" value="' + (fm.last_name || '').replace(/"/g, '&quot;') + '">' +
+                        '<input type="email" class="form-control form-control-sm lk-fam-em" style="width:170px" placeholder="E-Mail" value="' + (fm.email || '').replace(/"/g, '&quot;') + '">' +
+                        '<input type="date" class="form-control form-control-sm lk-fam-bd" style="width:140px" value="' + (fm.birth_date || '').replace(/"/g, '&quot;') + '">';
+                    famList.appendChild(row);
+                });
+            } else {
+                famBox.classList.add('d-none');
+            }
+
+            form.onsubmit = function () {
+                var oldM = form.querySelector('input[name="adopt_mode"]');
+                var oldP = form.querySelector('input[name="existing_person_id"]');
+                if (oldM) oldM.remove();
+                if (oldP) oldP.remove();
+                var chosen = form.querySelector('input[name="adopt_mode_choice"]:checked');
+                var modeVal = 'create', pidVal = '';
+                if (chosen) {
+                    var parts = chosen.value.split(':');
+                    modeVal = parts[0] || 'create';
+                    pidVal = parts[1] || '';
+                }
+                var hm = document.createElement('input'); hm.type = 'hidden'; hm.name = 'adopt_mode'; hm.value = modeVal; form.appendChild(hm);
+                var hp = document.createElement('input'); hp.type = 'hidden'; hp.name = 'existing_person_id'; hp.value = pidVal; form.appendChild(hp);
+
+                var famArr = [];
+                famList.querySelectorAll('.lk-fam-chk').forEach(function (chk) {
+                    var row = chk.parentElement;
+                    famArr.push({
+                        include: chk.checked,
+                        first_name: row.querySelector('.lk-fam-fn').value,
+                        last_name: row.querySelector('.lk-fam-ln').value,
+                        email: row.querySelector('.lk-fam-em').value,
+                        birth_date: row.querySelector('.lk-fam-bd').value,
+                    });
+                });
+                document.getElementById('lkAdoptFamilyJson').value = famArr.length ? JSON.stringify(famArr) : '';
+                return true;
+            };
+
+            if (window.bootstrap && bootstrap.Modal) {
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('lkAdoptPersonModal')).show();
+            }
+        });
+};
+</script>
 {% endif %}
 {% endblock %}

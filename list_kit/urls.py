@@ -28,6 +28,7 @@ urlpatterns = [
     path("<uuid:pk>/entries/<int:entry_id>/duplicate/", views.entry_duplicate_view, name="entry_duplicate"),
     path("<uuid:pk>/entries/<int:entry_id>/confirm/", views.entry_confirm_view, name="entry_confirm"),
     path("<uuid:pk>/entries/<int:entry_id>/create-person/", views.entry_create_person_view, name="entry_create_person"),
+    path("<uuid:pk>/entries/<int:entry_id>/create-person/preview/", views.entry_create_person_preview_view, name="entry_create_person_preview"),
     path("<uuid:pk>/entries/<int:entry_id>/protocol.pdf", views.entry_protocol_pdf_view, name="entry_protocol_pdf"),
     path("<uuid:pk>/entries/<int:entry_id>/press.pdf", views.entry_press_pdf_view, name="entry_press_pdf"),
     path("<uuid:pk>/entries/<int:entry_id>/toggle/", views.entry_toggle_view, name="entry_toggle"),
