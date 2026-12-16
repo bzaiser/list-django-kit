@@ -83,8 +83,13 @@ class ListTemplate(models.Model):
     summary_rule_json = models.JSONField(default=dict, blank=True)
 
     is_system = models.BooleanField(default=False)
+    is_internal_only = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def effective_internal_only(self) -> bool:
+        return bool(self.is_internal_only or self.slug == "protokoll")
 
     class Meta:
         ordering = ["name"]
@@ -294,6 +299,13 @@ class Collection(models.Model):
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = slugify(self.title)[:200] or str(self.id)[:8]
+        if self.template_id:
+            try:
+                if self.template.effective_internal_only:
+                    self.is_public = False
+                    self.allow_public_submit = False
+            except Exception:
+                pass
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -303,7 +315,8 @@ class Collection(models.Model):
 class Entry(models.Model):
     VISIBILITY_CHOICES = [
         ("draft", "Entwurf"),
-        ("internal", "Intern"),
+        ("restricted", "Nur Vorstand / Leitung"),
+        ("internal", "Intern (Mitglieder)"),
         ("public", "Öffentlich"),
         ("archived", "Archiviert"),
     ]
@@ -367,6 +380,14 @@ class Entry(models.Model):
         ]
 
     def save(self, *args, **kwargs):
+        if self.collection_id:
+            try:
+                if self.collection.template.effective_internal_only:
+                    if self.visibility == "public":
+                        self.visibility = "restricted"
+                    self.is_pinned = False
+            except Exception:
+                pass
         if not self.slug:
             base = slugify(self.title)[:240] or "entry"
             cand = base
@@ -378,6 +399,11 @@ class Entry(models.Model):
         super().save(*args, **kwargs)
 
     def is_currently_published(self) -> bool:
+        try:
+            if self.collection_id and self.collection.template.effective_internal_only:
+                return False
+        except Exception:
+            pass
         if self.visibility != "public":
             return False
         from django.utils import timezone

@@ -16,11 +16,11 @@
         <div class="row g-2">
             {% for tpl in templates %}
             <div class="col-6 col-sm-4 col-md-3">
-                <input type="radio" class="btn-check" name="template_id" id="tpl_{{ tpl.id }}" value="{{ tpl.id }}" required>
+                <input type="radio" class="btn-check lk-tpl-radio" name="template_id" id="tpl_{{ tpl.id }}" value="{{ tpl.id }}" data-internal-only="{% if tpl.effective_internal_only %}1{% else %}0{% endif %}" required>
                 <label class="btn btn-outline-primary w-100 h-100 d-flex flex-column align-items-center justify-content-center p-3 rounded-3" for="tpl_{{ tpl.id }}">
                     <i class="bi {{ tpl.icon|default:'bi-card-checklist' }} fs-3 mb-1"></i>
                     <span class="small fw-semibold">{{ tpl.name }}</span>
-                    <span class="badge text-bg-secondary mt-1">{{ tpl.get_content_type_display }}</span>
+                    <span class="badge {% if tpl.effective_internal_only %}text-bg-dark{% else %}text-bg-secondary{% endif %} mt-1">{% if tpl.effective_internal_only %}<i class="bi bi-shield-lock me-1"></i>Nur intern{% else %}{{ tpl.get_content_type_display }}{% endif %}</span>
                 </label>
             </div>
             {% endfor %}
@@ -31,11 +31,14 @@
             <label class="form-label fw-semibold mb-1">2. Name der Sammlung</label>
             <input type="text" name="title" class="form-control" placeholder="{% if ds_is_npo_profile %}z.B. Vereins-News 2026{% else %}z.B. Aktuelles 2026{% endif %}" required>
         </div>
-        <div class="ds-risk-public mb-2">
+        <div class="ds-risk-public mb-2" id="lkCreatePublicWrap">
             <div class="form-check m-0">
                 <input class="form-check-input" type="checkbox" name="is_public" id="id_col_public">
                 <label class="form-check-label small fw-semibold" for="id_col_public"><i class="bi bi-globe2 me-1 text-warning-emphasis"></i>{% trans "Öffentlich lesbar" %} <span class="badge text-bg-warning ms-1">{% trans "Öffentlich im Internet" %}</span></label>
             </div>
+        </div>
+        <div class="small text-muted mb-2 d-none" id="lkCreateInternalHint">
+            <i class="bi bi-shield-lock me-1"></i>{% trans "Rein intern — niemals öffentlich auf der Webseite" %}
         </div>
         <div class="d-flex gap-2 justify-content-end">
             <a href="{% url 'list_kit:collection_list' %}" class="btn btn-outline-secondary">{% trans "Abbrechen" %}</a>
@@ -43,4 +46,19 @@
         </div>
     </div>
 </form>
+<script>
+(function () {
+    var pubWrap = document.getElementById('lkCreatePublicWrap');
+    var pubChk = document.getElementById('id_col_public');
+    var intHint = document.getElementById('lkCreateInternalHint');
+    function sync() {
+        var sel = document.querySelector('.lk-tpl-radio:checked');
+        var isInt = sel && sel.getAttribute('data-internal-only') === '1';
+        if (pubWrap) pubWrap.classList.toggle('d-none', !!isInt);
+        if (intHint) intHint.classList.toggle('d-none', !isInt);
+        if (isInt && pubChk) pubChk.checked = false;
+    }
+    document.querySelectorAll('.lk-tpl-radio').forEach(function (r) { r.addEventListener('change', sync); });
+})();
+</script>
 {% endblock %}

@@ -31,8 +31,15 @@ from .services import (
 )
 
 
+def _can_manage_protocols(user) -> bool:
+    from design_studio.permissions import user_has_role
+    return user_has_role(user, "protocol_manage", allow_when_no_groups=True)
+
+
 def _user_can_access_collection(user, collection: Collection, write: bool = False) -> bool:
-    is_inbox = getattr(getattr(collection, "template", None), "content_type", "") == "form_inbox"
+    tpl = getattr(collection, "template", None)
+    is_inbox = getattr(tpl, "content_type", "") == "form_inbox"
+    is_internal_only = bool(getattr(tpl, "effective_internal_only", False))
     if user and user.is_authenticated:
         if user.is_superuser or collection.owner_id == user.id or collection.responsible_user_id == user.id:
             return True
@@ -42,10 +49,16 @@ def _user_can_access_collection(user, collection: Collection, write: bool = Fals
             if _can_manage_form_inboxes(user):
                 return True
             return False
+        if is_internal_only:
+            if _can_manage_protocols(user):
+                return True
+            if not write and collection.entries.filter(visibility="internal").exists():
+                return True
+            return False
         from design_studio.permissions import get_role_group_names
         if collection.is_public and user.groups.filter(name__in=get_role_group_names("editorial")).exists():
             return True
-    if not write and not is_inbox and collection.is_public:
+    if not write and not is_inbox and not is_internal_only and collection.is_public:
         return True
     return False
 
@@ -56,9 +69,21 @@ def _user_allowed_collections(user):
     q = Q(owner=user) | Q(responsible_user=user) | Q(shared_with=user)
     if _can_manage_form_inboxes(user):
         q |= Q(template__content_type="form_inbox")
+    if _can_manage_protocols(user):
+        q |= Q(template__is_internal_only=True) | Q(template__slug="protokoll")
+    else:
+        q |= (
+            (Q(template__is_internal_only=True) | Q(template__slug="protokoll"))
+            & Q(entries__visibility="internal")
+        )
     from design_studio.permissions import get_role_group_names
     if user.groups.filter(name__in=get_role_group_names("editorial")).exists():
-        q |= Q(is_public=True) & ~Q(template__content_type="form_inbox")
+        q |= (
+            Q(is_public=True)
+            & ~Q(template__content_type="form_inbox")
+            & ~Q(template__is_internal_only=True)
+            & ~Q(template__slug="protokoll")
+        )
     return Collection.objects.filter(q).distinct()
 
 
@@ -189,12 +214,13 @@ def collection_create_view(request):
             return redirect("list_kit:collection_create")
         tpl = get_object_or_404(ListTemplate, pk=tpl_id)
         is_inbox = tpl.content_type == "form_inbox"
+        is_internal_only = tpl.effective_internal_only
         col = Collection.objects.create(
             title=title[:200],
             template=tpl,
             owner=request.user,
-            is_public=True if is_inbox else (request.POST.get("is_public") == "on"),
-            allow_public_submit=is_inbox,
+            is_public=False if is_internal_only else (True if is_inbox else (request.POST.get("is_public") == "on")),
+            allow_public_submit=False if is_internal_only else is_inbox,
         )
         messages.success(request, f"Sammlung „{col.title}“ erstellt.")
         return redirect("list_kit:collection_detail", pk=col.id)
@@ -226,7 +252,10 @@ def collection_detail_view(request, pk):
         .order_by(*sort_map[sort_by])
     )
     if not can_edit:
-        entries_qs = entries_qs.filter(visibility="public")
+        if col.template.effective_internal_only:
+            entries_qs = entries_qs.filter(visibility="internal")
+        else:
+            entries_qs = entries_qs.filter(visibility="public")
 
     all_entries = list(entries_qs)
     ui = col.template.get_ui_style()
@@ -422,8 +451,12 @@ def collection_edit_view(request, pk):
     else:
         col.title = title
         col.description = (request.POST.get("description") or "").strip()[:1000]
-        col.is_public = request.POST.get("is_public") == "on"
-        col.allow_public_submit = request.POST.get("allow_public_submit") == "on"
+        if col.template.effective_internal_only:
+            col.is_public = False
+            col.allow_public_submit = False
+        else:
+            col.is_public = request.POST.get("is_public") == "on"
+            col.allow_public_submit = request.POST.get("allow_public_submit") == "on"
         col.save(update_fields=["title", "description", "is_public", "allow_public_submit", "updated_at"])
         messages.success(request, f"Liste „{col.title}“ aktualisiert.")
     next_url = (request.POST.get("next") or "").strip()
@@ -511,12 +544,16 @@ def entry_save_view(request, pk, entry_id=None):
         entry.status = posted_status
         entry.is_completed = bool(status_map[posted_status].get("completes"))
 
-    vis = (request.POST.get("visibility") or entry.visibility or "internal").strip()
+    is_internal_only = tpl.effective_internal_only
+    vis = (request.POST.get("visibility") or entry.visibility or ("restricted" if is_internal_only else "internal")).strip()
+    if is_internal_only and vis == "public":
+        vis = "restricted"
     if vis in dict(Entry.VISIBILITY_CHOICES):
         entry.visibility = vis
-    entry.is_pinned = request.POST.get("is_pinned") == "on"
+    entry.is_pinned = False if is_internal_only else (request.POST.get("is_pinned") == "on")
 
-    for dt_field in ("start_date", "end_date", "reminder_at", "publish_at", "expires_at"):
+    dt_fields = ("start_date", "end_date", "reminder_at") if is_internal_only else ("start_date", "end_date", "reminder_at", "publish_at", "expires_at")
+    for dt_field in dt_fields:
         raw_dt = (request.POST.get(dt_field) or "").strip()
         if raw_dt:
             parsed = parse_datetime(raw_dt)
@@ -526,7 +563,10 @@ def entry_save_view(request, pk, entry_id=None):
                 setattr(entry, dt_field, parsed)
         elif dt_field in request.POST:
             setattr(entry, dt_field, None)
-    if request.POST.get("archive_now") == "1":
+    if is_internal_only:
+        entry.publish_at = None
+        entry.expires_at = None
+    elif request.POST.get("archive_now") == "1":
         entry.expires_at = timezone.now()
 
     if tpl.use_amount:
@@ -820,8 +860,9 @@ def entry_editor_view(request, pk, entry_id=None):
         if entry
         else reverse("list_kit:entry_add", args=[col.id])
     )
+    is_internal_only = tpl.effective_internal_only
     live_url = ""
-    if entry and entry.visibility == "public":
+    if entry and entry.visibility == "public" and not is_internal_only:
         try:
             if tpl.content_type == "news" and entry.slug:
                 live_url = reverse("site_kit:news_detail", args=[entry.slug])
@@ -830,7 +871,13 @@ def entry_editor_view(request, pk, entry_id=None):
         except Exception:
             live_url = ""
 
-    default_visibility = entry.visibility if entry else ("public" if col.is_public else "draft")
+    default_visibility = (
+        entry.visibility
+        if entry
+        else ("restricted" if is_internal_only else ("public" if col.is_public else "draft"))
+    )
+    if is_internal_only and default_visibility == "public":
+        default_visibility = "restricted"
     if tpl.slug == "meine-werke-tpl" or request.GET.get("back") == "meine_werke":
         back_url = reverse("list_kit:meine_werke")
         back_label = "Meine Werke"
@@ -841,6 +888,8 @@ def entry_editor_view(request, pk, entry_id=None):
         "collection": col,
         "template": tpl,
         "entry": entry,
+        "is_internal_only": is_internal_only,
+        "is_protocol": tpl.slug == "protokoll",
         "statuses": statuses,
         "masterdata": masterdata,
         "custom_fields": _build_editor_custom_fields(tpl, entry),
@@ -855,7 +904,7 @@ def entry_editor_view(request, pk, entry_id=None):
         "image_alt": image_alt,
         "initial_asset_json": json.dumps(initial_asset) if initial_asset else "null",
         "default_visibility": default_visibility,
-        "is_published": default_visibility == "public",
+        "is_published": (not is_internal_only) and default_visibility == "public",
     })
 
 
@@ -920,7 +969,10 @@ def collection_pdf_view(request, pk):
 
     qs = col.entries.select_related("created_by").prefetch_related("images").all()
     if not can_edit:
-        qs = qs.filter(visibility="public")
+        if col.template.effective_internal_only:
+            qs = qs.filter(visibility="internal")
+        else:
+            qs = qs.filter(visibility="public")
     all_entries = list(qs)
     total_count = len(all_entries)
     done_count = sum(1 for e in all_entries if e.is_completed)
@@ -2085,6 +2137,10 @@ def builder_edit_view(request, pk=None):
             valid_logics = {k for k, _ in ListTemplate.INBOX_LOGIC_CHOICES}
             if raw_logic in valid_logics:
                 tpl.inbox_logic = raw_logic
+            if tpl.slug == "protokoll":
+                tpl.is_internal_only = True
+            elif "is_internal_only_present" in request.POST:
+                tpl.is_internal_only = request.POST.get("is_internal_only") == "on"
             for fdef in FIELD_DEFS:
                 setattr(tpl, fdef["key"], request.POST.get(fdef["key"]) == "on")
 
@@ -2442,10 +2498,13 @@ def _render_entry_pdf(template_name: str, ctx: dict, filename: str, request=None
 
 @login_required
 def entry_protocol_pdf_view(request, pk, entry_id):
-    col = get_object_or_404(Collection, pk=pk)
-    if not _user_can_access_collection(request.user, col, write=True):
+    col = get_object_or_404(Collection.objects.select_related("template"), pk=pk)
+    can_write = _user_can_access_collection(request.user, col, write=True)
+    if not can_write and not _user_can_access_collection(request.user, col, write=False):
         return HttpResponseForbidden()
     entry = get_object_or_404(Entry, pk=entry_id, collection=col)
+    if not can_write and entry.visibility != "internal":
+        return HttpResponseForbidden()
     return _render_entry_pdf(
         "list_kit/protocol_pdf.html",
         {"collection": col, "entry": entry, "data": entry.custom_data_json or {}},

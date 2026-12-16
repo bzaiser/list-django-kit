@@ -279,6 +279,7 @@ def seed_default_templates(db_alias: str = "default") -> list[ListTemplate]:
             "name": "Sitzungsprotokoll & Beschlüsse",
             "icon": "bi-journal-check",
             "content_type": "list",
+            "is_internal_only": True,
             "description": "Vorstands- & Mitgliederversammlungs-Protokolle inkl. Beschlüsse & PDF-Export.",
             "use_notes": True,
             "use_start_date": True,
@@ -297,9 +298,15 @@ def seed_default_templates(db_alias: str = "default") -> list[ListTemplate]:
         slug = item["slug"]
         defaults_dict = {k: v for k, v in item.items() if k != "slug"}
         obj, _ = ListTemplate.objects.using(db_alias).get_or_create(slug=slug, defaults=defaults_dict)
+        upd = []
         if item.get("inbox_logic") and getattr(obj, "inbox_logic", "auto") == "auto":
             obj.inbox_logic = item["inbox_logic"]
-            obj.save(update_fields=["inbox_logic"])
+            upd.append("inbox_logic")
+        if item.get("is_internal_only") and not getattr(obj, "is_internal_only", False):
+            obj.is_internal_only = True
+            upd.append("is_internal_only")
+        if upd:
+            obj.save(update_fields=upd)
         created_or_existing.append(obj)
     return created_or_existing
 
@@ -554,6 +561,8 @@ def get_published_entries(
         Entry.objects.select_related("collection", "collection__template", "created_by", "cover_media_asset")
         .prefetch_related("images__media_asset")
         .filter(collection__is_public=True, visibility="public")
+        .exclude(collection__template__is_internal_only=True)
+        .exclude(collection__template__slug="protokoll")
         .filter(Q(publish_at__isnull=True) | Q(publish_at__lte=now))
         .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
     )
@@ -581,6 +590,8 @@ def get_archived_entries(content_type: str | None = "news", year: int | None = N
         Entry.objects.select_related("collection", "collection__template", "created_by", "cover_media_asset")
         .prefetch_related("images__media_asset")
         .filter(collection__is_public=True, visibility="public", expires_at__isnull=False, expires_at__lte=now)
+        .exclude(collection__template__is_internal_only=True)
+        .exclude(collection__template__slug="protokoll")
     )
     if content_type:
         qs = qs.filter(collection__template__content_type=content_type)
@@ -744,6 +755,8 @@ def get_public_gallery_collections() -> list:
     return list(
         Collection.objects.filter(is_public=True)
         .exclude(template__content_type="form_inbox")
+        .exclude(template__is_internal_only=True)
+        .exclude(template__slug="protokoll")
         .order_by("title")
     )
 
