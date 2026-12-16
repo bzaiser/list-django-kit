@@ -39,12 +39,22 @@ class ListTemplate(models.Model):
         ("faq", "FAQ"),
         ("form_inbox", "Formular-Eingang"),
     ]
+    INBOX_LOGIC_CHOICES = [
+        ("auto", "Automatisch (nach Vorlage)"),
+        ("inquiry", "Kontakt & Anfrage"),
+        ("course_registration", "Kurs- & Veranstaltungsanmeldung"),
+        ("membership_application", "Mitgliedsantrag / Aufnahme"),
+        ("cancellation", "Kündigung / Austritt"),
+        ("newsletter", "Newsletter / Verteiler"),
+        ("simple_inbox", "Nur Eingang (ohne Personen-Logik)"),
+    ]
 
     name = models.CharField(max_length=120)
     slug = models.SlugField(unique=True, max_length=140)
     icon = models.CharField(max_length=40, default="bi-card-checklist")
     description = models.TextField(blank=True, default="")
     content_type = models.CharField(max_length=20, choices=CONTENT_TYPE_CHOICES, default="list")
+    inbox_logic = models.CharField(max_length=32, choices=INBOX_LOGIC_CHOICES, default="auto", blank=True)
 
     use_notes = models.BooleanField(default=True)
     use_subtitle = models.BooleanField(default=False)
@@ -181,6 +191,70 @@ class ListTemplate(models.Model):
             {"key": "open", "label": "Offen", "completes": False},
             {"key": "done", "label": "Erledigt", "completes": True},
         ]
+
+    def get_effective_inbox_logic(self) -> str:
+        valid = {k for k, _ in self.INBOX_LOGIC_CHOICES if k != "auto"}
+        raw = (self.inbox_logic or "auto").strip()
+        if raw in valid:
+            return raw
+        slug_map = {
+            "mitgliedsantrag": "membership_application",
+            "kurs-anmeldung": "course_registration",
+            "kuendigung": "cancellation",
+            "newsletter-abo": "newsletter",
+            "kontakt-anfragen": "inquiry",
+        }
+        if self.slug in slug_map:
+            return slug_map[self.slug]
+        cf_keys = {
+            str(cf.get("key") or "").lower()
+            for cf in (self.custom_fields_json or [])
+            if isinstance(cf, dict)
+        }
+        if cf_keys & {"vorname", "nachname", "absender_name", "name", "absender_email", "email"}:
+            return "inquiry"
+        return "simple_inbox"
+
+    def get_inbox_capabilities(self) -> dict:
+        logic = self.get_effective_inbox_logic()
+        cf_keys = {
+            str(cf.get("key") or "").lower()
+            for cf in (self.custom_fields_json or [])
+            if isinstance(cf, dict)
+        }
+        has_person_fields = bool(
+            cf_keys & {"vorname", "nachname", "absender_name", "name", "absender_email", "email"}
+        )
+        if logic == "membership_application":
+            person_action = "membership"
+            action_label = "Als Mitglied aufnehmen"
+            action_icon = "bi-person-plus-fill"
+        elif logic == "course_registration":
+            person_action = "guest_participant"
+            action_label = "Als Gast / TN anlegen"
+            action_icon = "bi-person-plus"
+        elif logic == "cancellation":
+            person_action = "cancellation"
+            action_label = "Austritt eintragen"
+            action_icon = "bi-person-dash"
+        elif logic == "inquiry" and has_person_fields:
+            person_action = "contact"
+            action_label = "Als Kontakt speichern"
+            action_icon = "bi-person-vcard"
+        else:
+            person_action = "none"
+            action_label = ""
+            action_icon = ""
+        return {
+            "logic": logic,
+            "show_waitlist": logic == "course_registration",
+            "show_paid": logic in ("course_registration", "membership_application") or bool(self.use_price),
+            "show_attended": logic == "course_registration",
+            "person_action": person_action,
+            "person_action_label": action_label,
+            "person_action_icon": action_icon,
+            "can_adopt_person": self.content_type == "form_inbox" and person_action != "none",
+        }
 
     def __str__(self):
         return self.name

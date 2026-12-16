@@ -142,6 +142,23 @@
                                 {% if entry.custom_data_json.is_paid %}
                                     <span class="badge text-bg-success"><i class="bi bi-check-lg me-1"></i>Bezahlt</span>
                                 {% endif %}
+                                {% if entry.custom_data_json.fee_amount %}
+                                    <span class="badge bg-body-secondary text-body border"><i class="bi bi-currency-euro me-1"></i>{{ entry.custom_data_json.fee_amount }} €</span>
+                                {% endif %}
+                                {% if entry.linked_person %}
+                                    <a href="/domain/persons/?q={{ entry.linked_person.full_name|urlencode }}" class="badge {% if entry.linked_person.is_member %}text-bg-primary{% else %}bg-body-secondary text-body border{% endif %} text-decoration-none" title="Im Personenverzeichnis öffnen">
+                                        <i class="bi bi-person-check me-1"></i>{% if entry.linked_person.is_member %}Mitglied{% else %}{{ entry.linked_person.roles|join:", "|default:"Gast / Kontakt" }}{% endif %}: {{ entry.linked_person.full_name }}
+                                    </a>
+                                {% elif entry.matched_person %}
+                                    <span class="badge {% if entry.matched_person.is_member %}bg-primary-subtle text-primary-emphasis{% else %}bg-body-secondary text-body{% endif %} border" title="Bereits im Personenverzeichnis vorhanden">
+                                        <i class="bi bi-person-check me-1"></i>Bekannt: {% if entry.matched_person.is_member %}Mitglied{% else %}{{ entry.matched_person.roles|join:", "|default:"Gast / Kontakt" }}{% endif %}
+                                    </span>
+                                {% endif %}
+                                {% if entry.submitted_by_staff %}
+                                    <span class="badge bg-secondary-subtle text-secondary-emphasis border" title="Intern durch Mitarbeiter erfasst">
+                                        <i class="bi bi-person-gear me-1"></i>Intern ({{ entry.created_by.username }})
+                                    </span>
+                                {% endif %}
                                 <span class="small text-muted ms-auto">{{ entry.created_at|date:"d.m.Y H:i" }}</span>
                             </div>
                             {% if custom_display %}
@@ -292,7 +309,7 @@
                             <button type="submit" class="btn btn-sm {% if entry.status == 'Bestätigt' %}btn-primary{% else %}btn-outline-primary{% endif %} py-0 px-2" title="Bestätigen"><i class="bi bi-check-lg"></i> Bestätigen</button>
                         </form>
                         {% endif %}
-                        {% if template.slug == 'kurs-anmeldung' or template.slug == 'mitgliedsantrag' or template.use_price %}
+                        {% if inbox_caps.show_paid %}
                         <form method="post" action="{% url 'list_kit:entry_confirm' collection.id entry.id %}" class="d-inline">
                             {% csrf_token %}
                             <input type="hidden" name="decision" value="paid">
@@ -300,7 +317,7 @@
                             <button type="submit" class="btn btn-sm {% if entry.custom_data_json.is_paid %}btn-success{% else %}btn-outline-success{% endif %} py-0 px-2" title="Bezahlt umschalten"><i class="bi bi-currency-euro"></i> Bezahlt</button>
                         </form>
                         {% endif %}
-                        {% if template.slug == 'kurs-anmeldung' %}
+                        {% if inbox_caps.show_attended %}
                         <form method="post" action="{% url 'list_kit:entry_confirm' collection.id entry.id %}" class="d-inline">
                             {% csrf_token %}
                             <input type="hidden" name="decision" value="attended">
@@ -321,13 +338,17 @@
                             <span class="badge bg-body-secondary text-body border">Anzeigen bis {{ entry.expires_at|date:"d.m.Y" }}</span>
                             {% endif %}
                         {% endif %}
-                        {% if can_create_person_from_entry and not entry.custom_data_json.created_person_id %}
+                        {% if can_create_person_from_entry and not entry.custom_data_json.created_person_id and not entry.custom_data_json.processed_person_id %}
                         <button type="button"
-                                class="btn btn-sm btn-outline-primary py-0 px-2"
+                                class="btn btn-sm {% if inbox_caps.person_action == 'cancellation' %}btn-outline-danger{% else %}btn-outline-primary{% endif %} py-0 px-2"
                                 data-adopt-preview-url="{% url 'list_kit:entry_create_person_preview' collection.id entry.id %}"
                                 onclick="lkOpenAdoptPersonModal(this)"
-                                title="Daten prüfen und als Person übernehmen">
-                            <i class="bi bi-person-plus me-1"></i>Übernehmen
+                                title="{{ inbox_caps.person_action_label }}">
+                            {% if inbox_caps.person_action == 'guest_participant' and entry.matched_person %}
+                            <i class="bi bi-link-45deg me-1"></i>Person verknüpfen
+                            {% else %}
+                            <i class="bi {{ inbox_caps.person_action_icon|default:'bi-person-plus' }} me-1"></i>{{ inbox_caps.person_action_label|default:'Übernehmen' }}
+                            {% endif %}
                         </button>
                         {% endif %}
                         {% endif %}
@@ -970,29 +991,70 @@
             <input type="hidden" name="from_adopt_modal" value="1">
             <input type="hidden" name="family_members_json" id="lkAdoptFamilyJson" value="">
             <div class="modal-header py-2 px-3">
-                <h5 class="modal-title fs-6 fw-bold mb-0"><i class="bi bi-person-check text-primary me-2"></i>Antrag prüfen &amp; als Person übernehmen</h5>
+                <h5 class="modal-title fs-6 fw-bold mb-0" id="lkAdoptModalTitle"><i class="bi bi-person-check text-primary me-2"></i>Antrag prüfen &amp; als Person übernehmen</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
             </div>
             <div class="modal-body p-3 d-flex flex-column gap-3">
                 <div id="lkAdoptDupBox" class="alert alert-warning small py-2 mb-0 d-none">
-                    <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle me-1"></i>Mögliche Dublette gefunden!</div>
-                    <div class="mb-2">Es existiert bereits mindestens eine Person mit gleicher E-Mail oder gleichem Namen:</div>
+                    <div class="fw-bold mb-1" id="lkAdoptDupTitle"><i class="bi bi-exclamation-triangle me-1"></i>Bestehende Person gefunden</div>
+                    <div class="mb-2" id="lkAdoptDupSub">Es existiert bereits mindestens eine Person mit gleicher E-Mail oder gleichem Namen:</div>
                     <div class="d-flex flex-column gap-1" id="lkAdoptDupChoices"></div>
                 </div>
 
-                <div class="row g-2">
+                <!-- Kompakter Hinweis & Rollen-Auswahl für Gast/Kursteilnehmer oder Kontakt -->
+                <div id="lkAdoptGuestRoleBox" class="border rounded-3 bg-body-tertiary p-2 d-none">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold mb-1" for="lkAdGuestRole">Rolle bei Neuanlage</label>
+                            <select name="guest_role" id="lkAdGuestRole" class="form-select form-select-sm"></select>
+                        </div>
+                        <div class="col-md-7 small text-muted">
+                            <i class="bi bi-info-circle text-primary me-1"></i>
+                            <span id="lkAdGuestHint">Die Person wird als Nichtmitglied angelegt (kein Vereinsmitglied, kein Beitrag, kein SEPA).</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Kündigung / Austritt (nur für cancellation) -->
+                <div id="lkAdoptCancelSection" class="d-flex flex-column gap-2 d-none">
+                    <div class="alert alert-info small py-2 mb-0">
+                        <i class="bi bi-person-dash me-1"></i>Wähle das bestehende Mitglied aus, bei dem der Austritt eingetragen werden soll. Es wird keine neue Person angelegt.
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold mb-1" for="lkAdCancelPerson">Mitglied auswählen</label>
+                        <select name="cancel_person_id" id="lkAdCancelPerson" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold mb-1" for="lkAdCancelDate">Austritt zum</label>
+                            <input type="date" name="member_until" id="lkAdCancelDate" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-md-8 d-flex flex-wrap gap-3 pb-1">
+                            <div class="form-check form-switch mb-0">
+                                <input type="checkbox" name="set_status_former" value="1" id="lkAdCancelFormer" class="form-check-input" checked>
+                                <label class="form-check-label small fw-semibold" for="lkAdCancelFormer">Status auf „Ausgetreten“ setzen</label>
+                            </div>
+                            <div class="form-check form-switch mb-0">
+                                <input type="checkbox" name="deactivate_sepa" value="1" id="lkAdCancelSepa" class="form-check-input" checked>
+                                <label class="form-check-label small fw-semibold" for="lkAdCancelSepa">SEPA-Mandat deaktivieren</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="lkAdoptPersonFields" class="row g-2">
                     <div class="col-6 col-md-4"><label class="form-label small mb-1">Vorname</label><input type="text" name="first_name" id="lkAdFirst" class="form-control form-control-sm" required></div>
                     <div class="col-6 col-md-4"><label class="form-label small mb-1">Nachname</label><input type="text" name="last_name" id="lkAdLast" class="form-control form-control-sm"></div>
                     <div class="col-md-4"><label class="form-label small mb-1">E-Mail</label><input type="email" name="email" id="lkAdEmail" class="form-control form-control-sm"></div>
                     <div class="col-6 col-md-4"><label class="form-label small mb-1">Telefon</label><input type="text" name="phone" id="lkAdPhone" class="form-control form-control-sm"></div>
                     <div class="col-6 col-md-4"><label class="form-label small mb-1">Mobil</label><input type="text" name="mobile" id="lkAdMobile" class="form-control form-control-sm"></div>
-                    <div class="col-md-4"><label class="form-label small mb-1">Geburtstag</label><input type="date" name="birth_date" id="lkAdBday" class="form-control form-control-sm"></div>
+                    <div class="col-md-4" id="lkAdBdayWrap"><label class="form-label small mb-1">Geburtstag</label><input type="date" name="birth_date" id="lkAdBday" class="form-control form-control-sm"></div>
                     <div class="col-md-5"><label class="form-label small mb-1">Straße &amp; Hausnr.</label><input type="text" name="street" id="lkAdStreet" class="form-control form-control-sm"></div>
                     <div class="col-4 col-md-2"><label class="form-label small mb-1">PLZ</label><input type="text" name="postal_code" id="lkAdPlz" class="form-control form-control-sm"></div>
                     <div class="col-8 col-md-5"><label class="form-label small mb-1">Ort</label><input type="text" name="city" id="lkAdCity" class="form-control form-control-sm"></div>
                 </div>
 
-                <div class="border-top pt-2">
+                <div id="lkAdoptMembershipSection" class="border-top pt-2">
                     <div class="small fw-bold text-primary mb-2"><i class="bi bi-card-checklist me-1"></i>Mitgliedschaft &amp; Beitragstarif</div>
                     <div class="row g-2">
                         <div class="col-md-3">
@@ -1019,7 +1081,7 @@
                     </div>
                 </div>
 
-                <div class="border-top pt-2">
+                <div id="lkAdoptSepaSection" class="border-top pt-2">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <span class="small fw-bold text-primary"><i class="bi bi-bank me-1"></i>SEPA-Bankeinzug</span>
                         <div class="form-check form-switch mb-0">
@@ -1039,7 +1101,7 @@
                     <div id="lkAdoptFamList" class="d-flex flex-column gap-1 small"></div>
                 </div>
 
-                <div class="border-top pt-2 d-flex flex-wrap gap-3">
+                <div id="lkAdoptMembershipSwitches" class="border-top pt-2 d-flex flex-wrap gap-3">
                     <div class="form-check form-switch mb-0">
                         <input type="checkbox" name="create_current_year_fee" value="1" id="lkAdFeeNow" class="form-check-input" checked>
                         <label class="form-check-label small fw-semibold" for="lkAdFeeNow" id="lkAdFeeNowLbl">Mitgliedsbeitrag für aktuelles Jahr direkt anlegen</label>
@@ -1052,7 +1114,7 @@
             </div>
             <div class="modal-footer py-2 px-3">
                 <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">Abbrechen</button>
-                <button type="submit" class="btn btn-sm btn-primary rounded-pill px-4 fw-semibold"><i class="bi bi-check2 me-1"></i>Bestätigen &amp; übernehmen</button>
+                <button type="submit" id="lkAdoptSubmitBtn" class="btn btn-sm btn-primary rounded-pill px-4 fw-semibold"><i class="bi bi-check2 me-1"></i>Bestätigen &amp; übernehmen</button>
             </div>
         </form>
     </div>
@@ -1066,6 +1128,40 @@ window.lkOpenAdoptPersonModal = function (btn) {
         .then(function (d) {
             var form = document.getElementById('lkAdoptPersonForm');
             form.action = d.submit_url;
+            var action = d.person_action || 'membership';
+            var isMembership = action === 'membership';
+            var isGuestOrContact = action === 'guest_participant' || action === 'contact';
+            var isCancel = action === 'cancellation';
+
+            var titleEl = document.getElementById('lkAdoptModalTitle');
+            var submitBtn = document.getElementById('lkAdoptSubmitBtn');
+            if (isMembership) {
+                titleEl.innerHTML = '<i class="bi bi-person-plus-fill text-primary me-2"></i>Mitgliedsantrag prüfen &amp; aufnehmen';
+                submitBtn.className = 'btn btn-sm btn-primary rounded-pill px-4 fw-semibold';
+                submitBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>Als Mitglied aufnehmen';
+            } else if (action === 'guest_participant') {
+                titleEl.innerHTML = '<i class="bi bi-person-plus text-primary me-2"></i>Teilnehmer verknüpfen oder als Gast anlegen';
+                submitBtn.className = 'btn btn-sm btn-primary rounded-pill px-4 fw-semibold';
+                submitBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>Bestätigen';
+            } else if (action === 'contact') {
+                titleEl.innerHTML = '<i class="bi bi-person-vcard text-primary me-2"></i>Kontakt verknüpfen oder anlegen';
+                submitBtn.className = 'btn btn-sm btn-primary rounded-pill px-4 fw-semibold';
+                submitBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>Als Kontakt speichern';
+            } else if (isCancel) {
+                titleEl.innerHTML = '<i class="bi bi-person-dash text-danger me-2"></i>Kündigung / Austritt eintragen';
+                submitBtn.className = 'btn btn-sm btn-danger rounded-pill px-4 fw-semibold';
+                submitBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>Austritt eintragen';
+            }
+
+            document.getElementById('lkAdoptPersonFields').classList.toggle('d-none', isCancel);
+            document.getElementById('lkAdBdayWrap').classList.toggle('d-none', !isMembership);
+            document.getElementById('lkAdoptMembershipSection').classList.toggle('d-none', !isMembership);
+            document.getElementById('lkAdoptSepaSection').classList.toggle('d-none', !isMembership);
+            document.getElementById('lkAdoptMembershipSwitches').classList.toggle('d-none', !isMembership);
+            document.getElementById('lkAdoptGuestRoleBox').classList.toggle('d-none', !isGuestOrContact);
+            document.getElementById('lkAdoptCancelSection').classList.toggle('d-none', !isCancel);
+            document.getElementById('lkAdFirst').required = !isCancel;
+
             document.getElementById('lkAdFirst').value = d.first_name || '';
             document.getElementById('lkAdLast').value = d.last_name || '';
             document.getElementById('lkAdEmail').value = d.email || '';
@@ -1075,17 +1171,53 @@ window.lkOpenAdoptPersonModal = function (btn) {
             document.getElementById('lkAdStreet').value = d.street || '';
             document.getElementById('lkAdPlz').value = d.postal_code || '';
             document.getElementById('lkAdCity').value = d.city || '';
-            document.getElementById('lkAdMStatus').value = d.membership_status || 'active';
+            document.getElementById('lkAdMStatus').value = d.membership_status || (isMembership ? 'active' : 'none');
             document.getElementById('lkAdCFee').value = d.custom_fee_amount || '';
             document.getElementById('lkAdSince').value = d.member_since || '';
-            document.getElementById('lkAdSepa').checked = !!d.sepa_mandate_active;
+            document.getElementById('lkAdSepa').checked = isMembership && !!d.sepa_mandate_active;
             document.getElementById('lkAdIban').value = d.iban || '';
             document.getElementById('lkAdBic').value = d.bic || '';
             document.getElementById('lkAdMDate').value = d.sepa_mandate_date || '';
-            document.getElementById('lkAdPortal').checked = !!d.create_portal_user;
-            document.getElementById('lkAdFeeNow').checked = true;
+            document.getElementById('lkAdPortal').checked = isMembership && !!d.create_portal_user;
+            document.getElementById('lkAdFeeNow').checked = isMembership;
             document.getElementById('lkAdFeeNowLbl').textContent = 'Mitgliedsbeitrag für ' + (d.current_year || '') + ' direkt anlegen';
             document.getElementById('lkAdRawArt').textContent = d.raw_mitgliedsart ? ('Im Antrag gewählt: ' + d.raw_mitgliedsart) : '';
+
+            if (isGuestOrContact) {
+                var rSel = document.getElementById('lkAdGuestRole');
+                rSel.innerHTML = '';
+                (d.role_choices || ['Kursteilnehmer', 'Gast']).forEach(function (rn) {
+                    var opt = document.createElement('option');
+                    opt.value = rn;
+                    opt.textContent = rn;
+                    if (rn === d.default_role) opt.selected = true;
+                    rSel.appendChild(opt);
+                });
+            }
+
+            if (isCancel) {
+                document.getElementById('lkAdCancelDate').value = d.cancel_date || '';
+                document.getElementById('lkAdCancelFormer').checked = d.set_status_former !== false;
+                document.getElementById('lkAdCancelSepa').checked = d.deactivate_sepa !== false;
+                var cSel = document.getElementById('lkAdCancelPerson');
+                cSel.innerHTML = '<option value="">— Bitte Mitglied wählen —</option>';
+                var matchedIds = {};
+                (d.duplicates || []).forEach(function (dp) {
+                    matchedIds[dp.id] = true;
+                    var opt = document.createElement('option');
+                    opt.value = dp.id;
+                    opt.textContent = '★ ' + dp.full_name + (dp.email ? ' (' + dp.email + ')' : '') + ' — ' + (dp.membership_status_display || '');
+                    opt.selected = true;
+                    cSel.appendChild(opt);
+                });
+                (d.active_members || []).forEach(function (mp) {
+                    if (matchedIds[mp.id]) return;
+                    var opt = document.createElement('option');
+                    opt.value = mp.id;
+                    opt.textContent = mp.full_name + (mp.email ? ' (' + mp.email + ')' : '') + ' — ' + (mp.membership_status_display || '');
+                    cSel.appendChild(opt);
+                });
+            }
 
             var tSel = document.getElementById('lkAdTariff');
             tSel.innerHTML = '<option value="">— Kein Tarif —</option>';
@@ -1100,17 +1232,21 @@ window.lkOpenAdoptPersonModal = function (btn) {
             var dupBox = document.getElementById('lkAdoptDupBox');
             var dupList = document.getElementById('lkAdoptDupChoices');
             dupList.innerHTML = '';
-            if (d.duplicates && d.duplicates.length) {
+            if (!isCancel && d.duplicates && d.duplicates.length) {
                 dupBox.classList.remove('d-none');
                 d.duplicates.forEach(function (dp, idx) {
                     var lbl = document.createElement('label');
                     lbl.className = 'form-check-label d-block';
-                    lbl.innerHTML = '<input type="radio" class="form-check-input me-1" name="adopt_mode_choice" value="update:' + dp.id + '"' + (idx === 0 ? ' checked' : '') + '> <strong>Bestehende Person aktualisieren:</strong> ' + dp.full_name + (dp.email ? ' (' + dp.email + ')' : '');
+                    var stBadge = dp.is_member ? ' <span class="badge text-bg-primary">Mitglied</span>' : ' <span class="badge bg-body-secondary text-body border">' + (dp.membership_status_display || 'Kein Mitglied') + '</span>';
+                    var modePrefix = isMembership ? 'update:' : 'link:';
+                    var verbLbl = isMembership ? 'Bestehende Person aktualisieren:' : 'Bestehende Person verknüpfen (Status unverändert):';
+                    lbl.innerHTML = '<input type="radio" class="form-check-input me-1" name="adopt_mode_choice" value="' + modePrefix + dp.id + '"' + (idx === 0 ? ' checked' : '') + '> <strong>' + verbLbl + '</strong> ' + dp.full_name + (dp.email ? ' (' + dp.email + ')' : '') + stBadge;
                     dupList.appendChild(lbl);
                 });
                 var newLbl = document.createElement('label');
                 newLbl.className = 'form-check-label d-block mt-1';
-                newLbl.innerHTML = '<input type="radio" class="form-check-input me-1" name="adopt_mode_choice" value="create:"> Trotzdem als neue Person anlegen';
+                var newText = isMembership ? 'Trotzdem als neue Person anlegen' : 'Als neue Person (Gast / Nichtmitglied) anlegen';
+                newLbl.innerHTML = '<input type="radio" class="form-check-input me-1" name="adopt_mode_choice" value="create:"> ' + newText;
                 dupList.appendChild(newLbl);
             } else {
                 dupBox.classList.add('d-none');
@@ -1119,7 +1255,7 @@ window.lkOpenAdoptPersonModal = function (btn) {
             var famBox = document.getElementById('lkAdoptFamBox');
             var famList = document.getElementById('lkAdoptFamList');
             famList.innerHTML = '';
-            if (d.family_members && d.family_members.length) {
+            if (isMembership && d.family_members && d.family_members.length) {
                 famBox.classList.remove('d-none');
                 d.family_members.forEach(function (fm, idx) {
                     var row = document.createElement('div');
@@ -1141,6 +1277,15 @@ window.lkOpenAdoptPersonModal = function (btn) {
                 var oldP = form.querySelector('input[name="existing_person_id"]');
                 if (oldM) oldM.remove();
                 if (oldP) oldP.remove();
+                if (isCancel) {
+                    var cid = document.getElementById('lkAdCancelPerson').value;
+                    if (!cid) {
+                        alert('Bitte ein Mitglied auswählen.');
+                        return false;
+                    }
+                    var hpC = document.createElement('input'); hpC.type = 'hidden'; hpC.name = 'existing_person_id'; hpC.value = cid; form.appendChild(hpC);
+                    return true;
+                }
                 var chosen = form.querySelector('input[name="adopt_mode_choice"]:checked');
                 var modeVal = 'create', pidVal = '';
                 if (chosen) {
@@ -1152,16 +1297,18 @@ window.lkOpenAdoptPersonModal = function (btn) {
                 var hp = document.createElement('input'); hp.type = 'hidden'; hp.name = 'existing_person_id'; hp.value = pidVal; form.appendChild(hp);
 
                 var famArr = [];
-                famList.querySelectorAll('.lk-fam-chk').forEach(function (chk) {
-                    var row = chk.parentElement;
-                    famArr.push({
-                        include: chk.checked,
-                        first_name: row.querySelector('.lk-fam-fn').value,
-                        last_name: row.querySelector('.lk-fam-ln').value,
-                        email: row.querySelector('.lk-fam-em').value,
-                        birth_date: row.querySelector('.lk-fam-bd').value,
+                if (isMembership) {
+                    famList.querySelectorAll('.lk-fam-chk').forEach(function (chk) {
+                        var row = chk.parentElement;
+                        famArr.push({
+                            include: chk.checked,
+                            first_name: row.querySelector('.lk-fam-fn').value,
+                            last_name: row.querySelector('.lk-fam-ln').value,
+                            email: row.querySelector('.lk-fam-em').value,
+                            birth_date: row.querySelector('.lk-fam-bd').value,
+                        });
                     });
-                });
+                }
                 document.getElementById('lkAdoptFamilyJson').value = famArr.length ? JSON.stringify(famArr) : '';
                 return true;
             };

@@ -123,6 +123,7 @@ def seed_default_templates(db_alias: str = "default") -> list[ListTemplate]:
             "name": "Kontakt & Anfragen",
             "icon": "bi-inbox",
             "content_type": "form_inbox",
+            "inbox_logic": "inquiry",
             "description": "Öffentliches Kontakt- oder Antragsformular mit Benachrichtigung.",
             "use_notes": True,
             "use_status": True,
@@ -142,6 +143,7 @@ def seed_default_templates(db_alias: str = "default") -> list[ListTemplate]:
             "name": "Kurs- & Veranstaltungsanmeldung",
             "icon": "bi-calendar-check",
             "content_type": "form_inbox",
+            "inbox_logic": "course_registration",
             "description": "Online-Anmeldung für Kurse & Veranstaltungen mit Bestätigung durch Verantwortliche.",
             "use_notes": True,
             "use_status": True,
@@ -156,6 +158,7 @@ def seed_default_templates(db_alias: str = "default") -> list[ListTemplate]:
                 {"key": "absender_name", "label": "Name", "type": "text", "options": "", "zone": "header", "show_on_card": True},
                 {"key": "absender_email", "label": "E-Mail", "type": "email", "options": "", "zone": "body", "show_on_card": True},
                 {"key": "telefon", "label": "Telefon", "type": "text", "options": "", "zone": "body", "show_on_card": False},
+                {"key": "tarif", "label": "Teilnehmertyp", "type": "select", "options": "Mitglied, Nichtmitglied / Gast, Ermäßigt", "zone": "body", "show_on_card": True},
                 {"key": "kurs_termin", "label": "Kurs / Veranstaltung", "type": "text", "options": "", "zone": "header", "show_on_card": True},
             ],
             "is_system": True,
@@ -165,6 +168,7 @@ def seed_default_templates(db_alias: str = "default") -> list[ListTemplate]:
             "name": "Mitgliedsantrag",
             "icon": "bi-person-plus",
             "content_type": "form_inbox",
+            "inbox_logic": "membership_application",
             "description": "Öffentlicher Aufnahmeantrag für neue Mitglieder mit Bestätigung.",
             "use_notes": True,
             "use_status": True,
@@ -189,6 +193,7 @@ def seed_default_templates(db_alias: str = "default") -> list[ListTemplate]:
             "name": "Kündigung / Abmeldung",
             "icon": "bi-person-dash",
             "content_type": "form_inbox",
+            "inbox_logic": "cancellation",
             "description": "Kündigung der Mitgliedschaft oder Abmeldung mit Bestätigung.",
             "use_notes": True,
             "use_status": True,
@@ -210,6 +215,7 @@ def seed_default_templates(db_alias: str = "default") -> list[ListTemplate]:
             "name": "Newsletter-Abo",
             "icon": "bi-envelope-check",
             "content_type": "form_inbox",
+            "inbox_logic": "newsletter",
             "description": "Anmeldung zum Newsletter mit Bestätigung & Export.",
             "use_notes": False,
             "use_status": True,
@@ -291,8 +297,89 @@ def seed_default_templates(db_alias: str = "default") -> list[ListTemplate]:
         slug = item["slug"]
         defaults_dict = {k: v for k, v in item.items() if k != "slug"}
         obj, _ = ListTemplate.objects.using(db_alias).get_or_create(slug=slug, defaults=defaults_dict)
+        if item.get("inbox_logic") and getattr(obj, "inbox_logic", "auto") == "auto":
+            obj.inbox_logic = item["inbox_logic"]
+            obj.save(update_fields=["inbox_logic"])
         created_or_existing.append(obj)
     return created_or_existing
+
+
+def get_inbox_logic_catalog() -> list[dict]:
+    """Metadata & suggested fields per form_inbox logic for the Form Builder UI."""
+    return [
+        {
+            "key": "inquiry",
+            "label": "Kontakt & Anfrage",
+            "icon": "bi-chat-left-text",
+            "description": "Bestätigen/Absagen und optional als Kontakt (kein Mitglied) in die Personenliste übernehmen.",
+            "badges": ["Bestätigen / Absagen", "Als Kontakt speichern"],
+            "suggested_fields": [
+                {"key": "absender_name", "label": "Name", "type": "text", "options": "", "zone": "body", "show_on_card": True, "width": "half"},
+                {"key": "absender_email", "label": "E-Mail", "type": "email", "options": "", "zone": "body", "show_on_card": True, "width": "half"},
+                {"key": "telefon", "label": "Telefon", "type": "text", "options": "", "zone": "body", "show_on_card": False, "width": "half"},
+            ],
+        },
+        {
+            "key": "course_registration",
+            "label": "Kurs- & Veranstaltungsanmeldung",
+            "icon": "bi-calendar-check",
+            "description": "Mit Warteliste, Bezahlt, Teilgenommen sowie Personen-Abgleich: bestehende Person verknüpfen oder neu als Gast / Kursteilnehmer anlegen (nie automatisch Mitglied).",
+            "badges": ["Warteliste", "Bezahlt", "Teilgenommen", "Verknüpfen / Gast anlegen"],
+            "suggested_fields": [
+                {"key": "absender_name", "label": "Name", "type": "text", "options": "", "zone": "body", "show_on_card": True, "width": "half"},
+                {"key": "absender_email", "label": "E-Mail", "type": "email", "options": "", "zone": "body", "show_on_card": True, "width": "half"},
+                {"key": "telefon", "label": "Telefon", "type": "text", "options": "", "zone": "body", "show_on_card": False, "width": "half"},
+                {"key": "tarif", "label": "Teilnehmertyp", "type": "select", "options": "Mitglied, Nichtmitglied / Gast, Ermäßigt", "zone": "body", "show_on_card": True, "width": "half"},
+                {"key": "kurs_termin", "label": "Kurs / Veranstaltung", "type": "text", "options": "", "zone": "body", "show_on_card": True, "width": "full"},
+            ],
+        },
+        {
+            "key": "membership_application",
+            "label": "Mitgliedsantrag / Aufnahme",
+            "icon": "bi-person-plus-fill",
+            "description": "Vollständige Aufnahme-Maske mit Beitragstarif, SEPA-Lastschrift, Familienmitgliedern, Jahresbeitrag und optionalem Portal-Login.",
+            "badges": ["Bezahlt", "Aufnahme als Mitglied", "Tarif & SEPA", "Jahresbeitrag"],
+            "suggested_fields": [
+                {"key": "vorname", "label": "Vorname", "type": "text", "options": "", "zone": "body", "show_on_card": True, "width": "half"},
+                {"key": "nachname", "label": "Nachname", "type": "text", "options": "", "zone": "body", "show_on_card": True, "width": "half"},
+                {"key": "absender_email", "label": "E-Mail", "type": "email", "options": "", "zone": "body", "show_on_card": True, "width": "half"},
+                {"key": "telefon", "label": "Telefon", "type": "text", "options": "", "zone": "body", "show_on_card": False, "width": "half"},
+                {"key": "strasse", "label": "Straße & Hausnummer", "type": "text", "options": "", "zone": "body", "show_on_card": False, "width": "half"},
+                {"key": "plz_ort", "label": "PLZ / Ort", "type": "text", "options": "", "zone": "body", "show_on_card": False, "width": "half"},
+            ],
+        },
+        {
+            "key": "cancellation",
+            "label": "Kündigung / Austritt",
+            "icon": "bi-person-dash",
+            "description": "Sucht die bestehende Person und trägt Austrittsdatum, Status „Ausgetreten“ und optionalen SEPA-Stopp ein (legt keine neue Person an).",
+            "badges": ["Bestätigen / Absagen", "Austritt bei bestehender Person eintragen"],
+            "suggested_fields": [
+                {"key": "absender_name", "label": "Name", "type": "text", "options": "", "zone": "body", "show_on_card": True, "width": "half"},
+                {"key": "absender_email", "label": "E-Mail", "type": "email", "options": "", "zone": "body", "show_on_card": True, "width": "half"},
+                {"key": "wunschdatum", "label": "Kündigung zum", "type": "date", "options": "", "zone": "body", "show_on_card": True, "width": "half"},
+            ],
+        },
+        {
+            "key": "newsletter",
+            "label": "Newsletter / Verteiler",
+            "icon": "bi-envelope-check",
+            "description": "Bestätigen/Absagen und CSV-Export für Verteiler — ohne Personen-Anlage im Mitgliederverzeichnis.",
+            "badges": ["Bestätigen / Absagen", "CSV-Export"],
+            "suggested_fields": [
+                {"key": "absender_name", "label": "Name (optional)", "type": "text", "options": "", "zone": "body", "show_on_card": True, "width": "half"},
+                {"key": "absender_email", "label": "E-Mail-Adresse", "type": "email", "options": "", "zone": "body", "show_on_card": True, "width": "half"},
+            ],
+        },
+        {
+            "key": "simple_inbox",
+            "label": "Nur Eingang (ohne Personen-Logik)",
+            "icon": "bi-inbox",
+            "description": "Reine Eingangsliste mit Bestätigen/Absagen (z. B. Umfragen, Meldungen, anonyme Hinweise).",
+            "badges": ["Bestätigen / Absagen"],
+            "suggested_fields": [],
+        },
+    ]
 
 
 _ALLOWED_RICH_TAGS = {

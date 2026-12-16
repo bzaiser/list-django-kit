@@ -76,6 +76,29 @@
 
             <div class="card shadow-sm">
                 <div class="card-header d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold"><i class="bi bi-diagram-3 me-1 text-primary"></i>Formular-Logik &amp; Verarbeitung im Eingang</span>
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-0" id="lk-apply-logic-fields" title="Fehlende typische Felder für die gewählte Logik ergänzen">
+                        <i class="bi bi-magic me-1"></i>Standard-Felder einfügen
+                    </button>
+                </div>
+                <div class="card-body p-3 d-flex flex-column gap-2">
+                    <div>
+                        <label class="form-label small fw-semibold mb-1" for="lk-inbox-logic">Verarbeitungslogik</label>
+                        <select name="inbox_logic" id="lk-inbox-logic" class="form-select form-select-sm">
+                            {% for item in inbox_logic_catalog %}
+                            <option value="{{ item.key }}" {% if current_inbox_logic == item.key %}selected{% endif %}>{{ item.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="border rounded-3 bg-body-tertiary p-2 small" id="lk-logic-info-box">
+                        <div class="text-body-secondary mb-1" id="lk-logic-desc"></div>
+                        <div class="d-flex flex-wrap gap-1" id="lk-logic-badges"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card shadow-sm">
+                <div class="card-header d-flex justify-content-between align-items-center">
                     <span class="fw-semibold"><i class="bi bi-ui-checks me-1 text-primary"></i>Formularfelder</span>
                     <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" id="lk-add-field-btn">
                         <i class="bi bi-plus-lg me-1"></i>Feld hinzufügen
@@ -319,6 +342,52 @@
             renderPreview();
         });
     });
+
+    const logicCatalog = {{ inbox_logic_catalog_json|safe }};
+    const logicSel = document.getElementById('lk-inbox-logic');
+    const logicDesc = document.getElementById('lk-logic-desc');
+    const logicBadges = document.getElementById('lk-logic-badges');
+    const applyLogicFieldsBtn = document.getElementById('lk-apply-logic-fields');
+
+    function getSelectedLogicItem() {
+        const key = logicSel ? logicSel.value : 'inquiry';
+        return logicCatalog.find(x => x.key === key) || logicCatalog[0];
+    }
+
+    function renderLogicInfo() {
+        const item = getSelectedLogicItem();
+        if (!item) return;
+        if (logicDesc) logicDesc.textContent = item.description || '';
+        if (logicBadges) {
+            logicBadges.innerHTML = (item.badges || []).map(b =>
+                '<span class="badge bg-primary-subtle text-primary-emphasis border">' + esc(b) + '</span>'
+            ).join('');
+        }
+        if (applyLogicFieldsBtn) {
+            applyLogicFieldsBtn.classList.toggle('d-none', !(item.suggested_fields && item.suggested_fields.length));
+        }
+    }
+
+    if (logicSel) {
+        logicSel.addEventListener('change', renderLogicInfo);
+        renderLogicInfo();
+    }
+    if (applyLogicFieldsBtn) {
+        applyLogicFieldsBtn.addEventListener('click', () => {
+            const item = getSelectedLogicItem();
+            if (!item || !item.suggested_fields) return;
+            const existingKeys = new Set(fields.map(f => String(f.key || '').toLowerCase()));
+            let added = 0;
+            item.suggested_fields.forEach(sf => {
+                if (!existingKeys.has(String(sf.key || '').toLowerCase())) {
+                    fields.push(Object.assign({}, sf));
+                    existingKeys.add(String(sf.key || '').toLowerCase());
+                    added++;
+                }
+            });
+            if (added > 0) renderEditor();
+        });
+    }
 
     renderEditor();
 })();

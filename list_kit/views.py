@@ -20,6 +20,7 @@ from .models import Collection, Entry, EntryDocument, EntryImage, ListTemplate
 from .services import (
     FIELD_DEFS,
     get_domain_masterdata_choices,
+    get_inbox_logic_catalog,
     get_linked_domain_document,
     get_public_gallery_collections,
     get_site_page_choices,
@@ -231,6 +232,20 @@ def collection_detail_view(request, pk):
     ui = col.template.get_ui_style()
     status_filter = (request.GET.get("status") or "all").strip().lower()
     inbox_tabs = []
+    inbox_caps = (
+        col.template.get_inbox_capabilities()
+        if col.template.content_type == "form_inbox"
+        else {
+            "logic": "",
+            "show_waitlist": False,
+            "show_paid": False,
+            "show_attended": False,
+            "person_action": "none",
+            "person_action_label": "",
+            "person_action_icon": "",
+            "can_adopt_person": False,
+        }
+    )
 
     if col.template.content_type == "form_inbox":
         def _status_bucket(entry_obj):
@@ -259,11 +274,11 @@ def collection_detail_view(request, pk):
             {"key": "offen", "label": "Offen", "count": counts["offen"]},
             {"key": "bestaetigt", "label": "Bestätigt", "count": counts["bestaetigt"]},
         ]
-        if col.template.slug == "kurs-anmeldung" or counts["warteliste"] > 0:
+        if inbox_caps["show_waitlist"] or counts["warteliste"] > 0:
             inbox_tabs.append({"key": "warteliste", "label": "Warteliste", "count": counts["warteliste"]})
-        if col.template.slug in ("kurs-anmeldung", "mitgliedsantrag") or col.template.use_price:
+        if inbox_caps["show_paid"] or counts["bezahlt"] > 0:
             inbox_tabs.append({"key": "bezahlt", "label": "Bezahlt", "count": counts["bezahlt"]})
-        if col.template.slug == "kurs-anmeldung":
+        if inbox_caps["show_attended"] or counts["teilgenommen"] > 0:
             inbox_tabs.append({"key": "teilgenommen", "label": "Teilgenommen", "count": counts["teilgenommen"]})
         inbox_tabs.append({"key": "abgesagt", "label": "Abgesagt", "count": counts["abgesagt"]})
 
@@ -327,14 +342,9 @@ def collection_detail_view(request, pk):
         )
 
     resolve_entry_linked_galleries(active_entries)
-    cf_keys = {str(cf.get("key") or "").lower() for cf in prepared_custom_fields}
-    can_create_person_from_entry = (
-        col.template.content_type == "form_inbox"
-        and (
-            col.template.slug == "mitgliedsantrag"
-            or bool(cf_keys & {"vorname", "nachname", "absender_name", "name"})
-        )
-    )
+    if col.template.content_type == "form_inbox":
+        _annotate_inbox_entries_with_persons(col, active_entries, inbox_caps)
+    can_create_person_from_entry = inbox_caps["can_adopt_person"]
     fvis = col.template.get_field_visibility()
     internal_hidden = {k for k, v in fvis.items() if not v.get("internal", True)}
     if isinstance(ui.get("card_layout"), dict) and internal_hidden:
@@ -351,6 +361,7 @@ def collection_detail_view(request, pk):
         "template": col.template,
         "can_edit": can_edit,
         "can_create_person_from_entry": can_create_person_from_entry,
+        "inbox_caps": inbox_caps,
         "active_entries": active_entries,
         "completed_entries": completed_entries,
         "sort_by": sort_by,
@@ -1086,16 +1097,32 @@ def public_submit_view(request, pk):
             custom_data[key] = (request.POST.get(form_key) or "").strip()
 
     event_id = (request.POST.get("event_id") or "").strip()
+    raw_tarif = (request.POST.get("custom_tarif") or custom_data.get("tarif") or "").strip()
+    if raw_tarif:
+        custom_data["tarif"] = raw_tarif
     initial_status = "open"
     waitlist_pos = 0
     if event_id.isdigit():
         custom_data["event_id"] = event_id
-        # Auto-switch to Waitlist when course capacity (max_participants) is reached
+        # Resolve event fee & auto-switch to Waitlist when course capacity (max_participants) is reached
         try:
             from django.apps import apps as _apps
             if _apps.is_installed("cal_kit"):
                 from cal_kit.models import CalendarEvent
-                ev = CalendarEvent.objects.filter(pk=int(event_id)).first()
+                ev = CalendarEvent.objects.select_related("offering_template").filter(pk=int(event_id)).first()
+                if ev:
+                    tpl_ev = getattr(ev, "offering_template", None)
+                    base_fee = ev.fee_amount if ev.fee_amount is not None else (tpl_ev.fee_amount if tpl_ev and tpl_ev.fee_amount is not None else None)
+                    nm_fee = tpl_ev.fee_non_member if tpl_ev and tpl_ev.fee_non_member is not None else None
+                    red_fee = tpl_ev.fee_reduced if tpl_ev and tpl_ev.fee_reduced is not None else None
+                    t_low = raw_tarif.lower()
+                    chosen_fee = base_fee
+                    if any(tok in t_low for tok in ("nichtmitglied", "non_member", "gast", "extern", "vollzahler")) and nm_fee is not None:
+                        chosen_fee = nm_fee
+                    elif any(tok in t_low for tok in ("ermäßigt", "ermaessigt", "reduced", "schüler", "schueler", "student", "kind")) and red_fee is not None:
+                        chosen_fee = red_fee
+                    if chosen_fee is not None:
+                        custom_data["fee_amount"] = f"{chosen_fee:.2f}"
                 if ev and ev.max_participants:
                     active_cnt = (
                         Entry.objects.filter(collection=col, custom_data_json__event_id=event_id)
@@ -1437,14 +1464,124 @@ def _extract_entry_person_data(col, entry) -> dict:
     }
 
 
+def _annotate_inbox_entries_with_persons(col, entries: list, inbox_caps: dict) -> None:
+    """Attach linked_person, matched_person, and submitted_by_staff to form_inbox entries."""
+    for e in entries:
+        e.linked_person = None
+        e.matched_person = None
+        e.submitted_by_staff = bool(
+            e.created_by_id and (getattr(e.created_by, "is_staff", False) or getattr(e.created_by, "is_superuser", False))
+        )
+    if not entries or inbox_caps.get("person_action") == "none":
+        return
+    try:
+        from django.apps import apps as _apps
+        if not _apps.is_installed("domain_kit"):
+            return
+        from domain_kit.models import Person
+    except Exception:
+        return
+
+    linked_ids = set()
+    emails = set()
+    name_pairs = set()
+    entry_hints = {}
+    for e in entries:
+        d = e.custom_data_json if isinstance(e.custom_data_json, dict) else {}
+        pid = d.get("created_person_id") or d.get("linked_person_id") or d.get("processed_person_id")
+        if pid and str(pid).isdigit():
+            linked_ids.add(int(pid))
+            entry_hints[e.id] = {"pid": int(pid)}
+            continue
+        em = str(d.get("absender_email") or d.get("email") or "").strip().lower()
+        fn = str(d.get("vorname") or "").strip()
+        ln = str(d.get("nachname") or "").strip()
+        if not fn and d.get("absender_name"):
+            parts = str(d["absender_name"]).strip().split(" ", 1)
+            fn = parts[0]
+            ln = parts[1] if len(parts) > 1 else ""
+        if em:
+            emails.add(em)
+        if fn and ln:
+            name_pairs.add((fn.lower(), ln.lower()))
+        entry_hints[e.id] = {"email": em, "fn": fn.lower(), "ln": ln.lower()}
+
+    q = Q()
+    if linked_ids:
+        q |= Q(pk__in=linked_ids)
+    if emails:
+        for em in emails:
+            q |= Q(email__iexact=em)
+    if name_pairs:
+        for fn_l, ln_l in name_pairs:
+            q |= Q(first_name__iexact=fn_l, last_name__iexact=ln_l)
+    if not q:
+        return
+
+    by_id = {}
+    by_email = {}
+    by_name = {}
+    for p in Person.objects.filter(q).prefetch_related("roles").distinct():
+        info = {
+            "id": p.id,
+            "full_name": p.full_name,
+            "email": p.email,
+            "membership_status": p.membership_status,
+            "membership_status_display": p.get_membership_status_display(),
+            "is_member": p.membership_status == "active",
+            "roles": [r.name for r in p.roles.all()],
+        }
+        by_id[p.id] = info
+        if p.email:
+            by_email.setdefault(p.email.strip().lower(), info)
+        if p.first_name and p.last_name:
+            by_name.setdefault((p.first_name.strip().lower(), p.last_name.strip().lower()), info)
+
+    for e in entries:
+        h = entry_hints.get(e.id) or {}
+        if h.get("pid"):
+            e.linked_person = by_id.get(h["pid"])
+        else:
+            m = by_email.get(h.get("email") or "")
+            if not m and h.get("fn") and h.get("ln"):
+                m = by_name.get((h["fn"], h["ln"]))
+            e.matched_person = m
+
+
 @login_required
 def entry_create_person_preview_view(request, pk, entry_id):
     col = get_object_or_404(Collection, pk=pk)
     if not _user_can_access_collection(request.user, col, write=True):
         return HttpResponseForbidden()
     entry = get_object_or_404(Entry, pk=entry_id, collection=col)
+    inbox_caps = col.template.get_inbox_capabilities()
+    person_action = inbox_caps["person_action"]
     payload = _extract_entry_person_data(col, entry)
+    payload["inbox_logic"] = inbox_caps["logic"]
+    payload["person_action"] = person_action
+    payload["person_action_label"] = inbox_caps["person_action_label"]
+
+    if person_action == "guest_participant":
+        payload["membership_status"] = "none"
+        payload["default_role"] = "Kursteilnehmer"
+        payload["role_choices"] = ["Kursteilnehmer", "Gast"]
+        payload["create_portal_user"] = False
+    elif person_action == "contact":
+        payload["membership_status"] = "none"
+        payload["default_role"] = "Kontakt"
+        payload["role_choices"] = ["Kontakt", "Interessent", "Gast"]
+        payload["create_portal_user"] = False
+    elif person_action == "cancellation":
+        data = dict(entry.custom_data_json or {})
+        cancel_date = str(data.get("wunschdatum") or "").strip()[:10]
+        if not cancel_date and entry.end_date:
+            cancel_date = entry.end_date.date().isoformat()
+        payload["cancel_date"] = cancel_date or timezone.localdate().isoformat()
+        payload["deactivate_sepa"] = True
+        payload["set_status_former"] = True
+
     duplicates = []
+    active_members = []
     try:
         from domain_kit.models import Person
         dup_q = Q()
@@ -1453,17 +1590,30 @@ def entry_create_person_preview_view(request, pk, entry_id):
         if payload["first_name"] and payload["last_name"]:
             dup_q |= Q(first_name__iexact=payload["first_name"], last_name__iexact=payload["last_name"])
         if dup_q:
-            for p in Person.objects.filter(dup_q).distinct()[:5]:
+            for p in Person.objects.filter(dup_q).prefetch_related("roles").distinct()[:5]:
                 duplicates.append({
                     "id": p.id,
                     "full_name": p.full_name,
                     "email": p.email,
                     "membership_status": p.membership_status,
+                    "membership_status_display": p.get_membership_status_display(),
+                    "is_member": p.membership_status == "active",
                     "membership_tariff_slug": p.membership_tariff_slug,
+                    "roles": [r.name for r in p.roles.all()],
+                })
+        if person_action == "cancellation":
+            for p in Person.objects.filter(membership_status__in=("active", "paused")).order_by("last_name", "first_name")[:200]:
+                active_members.append({
+                    "id": p.id,
+                    "full_name": p.full_name,
+                    "email": p.email,
+                    "membership_status": p.membership_status,
+                    "membership_status_display": p.get_membership_status_display(),
                 })
     except Exception:
         pass
     payload["duplicates"] = duplicates
+    payload["active_members"] = active_members
     payload["submit_url"] = reverse("list_kit:entry_create_person", args=[col.id, entry.id])
     return JsonResponse(payload)
 
@@ -1475,6 +1625,11 @@ def entry_create_person_view(request, pk, entry_id):
     if not _user_can_access_collection(request.user, col, write=True):
         return HttpResponseForbidden()
     entry = get_object_or_404(Entry, pk=entry_id, collection=col)
+    inbox_caps = col.template.get_inbox_capabilities()
+    person_action = inbox_caps["person_action"]
+    if person_action == "none":
+        messages.warning(request, "Für diese Formular-Logik ist keine Personen-Übernahme vorgesehen.")
+        return redirect("list_kit:collection_detail", pk=col.id)
     try:
         from domain_kit.models import Address, Person, Role
     except Exception:
@@ -1488,11 +1643,119 @@ def entry_create_person_view(request, pk, entry_id):
     data = dict(entry.custom_data_json or {})
     from_modal = request.POST.get("from_adopt_modal") == "1"
 
+    # 1. Kündigung / Austritt: niemals neue Person anlegen, nur bestehende Person aktualisieren
+    if person_action == "cancellation":
+        existing_pid = (request.POST.get("existing_person_id") or request.POST.get("cancel_person_id") or "").strip()
+        if not existing_pid.isdigit():
+            messages.error(request, "Bitte eine bestehende Person für den Austritt auswählen.")
+            return redirect("list_kit:collection_detail", pk=col.id)
+        person = get_object_or_404(Person, pk=int(existing_pid))
+        raw_until = (request.POST.get("member_until") or data.get("wunschdatum") or "").strip()
+        member_until = None
+        if raw_until:
+            try:
+                member_until = _date.fromisoformat(raw_until[:10])
+            except ValueError:
+                member_until = None
+        if member_until:
+            person.member_until = member_until
+        if not from_modal or request.POST.get("set_status_former") == "1":
+            person.membership_status = "former"
+        if not from_modal or request.POST.get("deactivate_sepa") == "1":
+            person.sepa_mandate_active = False
+        cancel_note = f"Kündigung / Austritt aus {col.title}: {entry.title}"
+        if member_until:
+            cancel_note += f" (zum {member_until.strftime('%d.%m.%Y')})"
+        if (entry.notes or "").strip():
+            cancel_note += f"\nBemerkungen: {entry.notes.strip()}"
+        person.notes = ((person.notes + "\n\n") if person.notes else "") + cancel_note
+        person.save()
+        data["created_person_id"] = person.id
+        data["processed_person_id"] = person.id
+        entry.custom_data_json = data
+        entry.save(update_fields=["custom_data_json", "updated_at"])
+        messages.success(request, f"Austritt für „{person.full_name}“ eingetragen.")
+        return redirect("list_kit:collection_detail", pk=col.id)
+
     first = ((request.POST.get("first_name", "") if from_modal else extracted["first_name"]) or "").strip()[:80] or "Neu"
     last = ((request.POST.get("last_name", "") if from_modal else extracted["last_name"]) or "").strip()[:80]
     email = ((request.POST.get("email", "") if from_modal else extracted["email"]) or "").strip()[:140]
     phone = ((request.POST.get("phone", "") if from_modal else extracted["phone"]) or "").strip()[:60]
     mobile = ((request.POST.get("mobile", "") if from_modal else extracted["mobile"]) or "").strip()[:60]
+    street = ((request.POST.get("street", "") if from_modal else extracted["street"]) or "").strip()[:140]
+    plz = ((request.POST.get("postal_code", "") if from_modal else extracted["postal_code"]) or "").strip()[:24]
+    city = ((request.POST.get("city", "") if from_modal else extracted["city"]) or "").strip()[:80]
+
+    # 2. Kursanmeldung (Gast/Kursteilnehmer) & Kontaktanfrage: NIE automatisch Mitglied!
+    if person_action in ("guest_participant", "contact"):
+        adopt_mode = (request.POST.get("adopt_mode") or "create").strip()
+        existing_pid = (request.POST.get("existing_person_id") or "").strip()
+        if adopt_mode in ("link", "update") and existing_pid.isdigit():
+            person = get_object_or_404(Person, pk=int(existing_pid))
+            changed = []
+            if email and not person.email:
+                person.email = email
+                changed.append("email")
+            if phone and not person.phone:
+                person.phone = phone
+                changed.append("phone")
+            if mobile and not person.mobile:
+                person.mobile = mobile
+                changed.append("mobile")
+            link_note = f"Verknüpft aus {col.title}: {entry.title}"
+            person.notes = ((person.notes + "\n\n") if person.notes else "") + link_note
+            changed.append("notes")
+            person.save(update_fields=changed)
+            data["created_person_id"] = person.id
+            data["linked_person_id"] = person.id
+            entry.custom_data_json = data
+            entry.save(update_fields=["custom_data_json", "updated_at"])
+            messages.success(
+                request,
+                f"Eintrag mit bestehender Person „{person.full_name}“ verknüpft (Mitgliedsstatus unverändert).",
+            )
+            return redirect("list_kit:collection_detail", pk=col.id)
+
+        allowed_roles = (
+            ("Kursteilnehmer", "Gast") if person_action == "guest_participant" else ("Kontakt", "Interessent", "Gast")
+        )
+        default_role = allowed_roles[0]
+        chosen_role = (request.POST.get("guest_role") or default_role).strip()
+        if chosen_role not in allowed_roles:
+            chosen_role = default_role
+
+        note_lines = [f"Übernommen aus {col.title}: {entry.title}"]
+        if (entry.notes or "").strip():
+            note_lines.append(f"Bemerkungen: {entry.notes.strip()}")
+        person = Person.objects.create(
+            first_name=first,
+            last_name=last,
+            display_name=f"{first} {last}".strip()[:140],
+            email=email,
+            phone=phone,
+            mobile=mobile,
+            membership_status="none",
+            notes="\n".join(note_lines),
+        )
+        role_obj, _ = Role.objects.get_or_create(name=chosen_role)
+        person.roles.add(role_obj)
+        if street or city:
+            Address.objects.create(
+                person=person,
+                label="Hauptadresse",
+                street=street,
+                postal_code=plz,
+                city=city,
+                is_primary=True,
+            )
+        data["created_person_id"] = person.id
+        data["linked_person_id"] = person.id
+        entry.custom_data_json = data
+        entry.save(update_fields=["custom_data_json", "updated_at"])
+        messages.success(request, f"Person „{person.full_name}“ als {chosen_role} (kein Mitglied) angelegt.")
+        return redirect("list_kit:collection_detail", pk=col.id)
+
+    # 3. Mitgliedsantrag: Vollständige Aufnahme inkl. Tarif, SEPA, Familie, Beitrag & Portal-Login
 
     raw_bday = ((request.POST.get("birth_date", "") if from_modal else extracted["birth_date"]) or "").strip()
     birth_date = None
@@ -1613,14 +1876,10 @@ def entry_create_person_view(request, pk, entry_id):
         person.sepa_mandate_ref = f"M-{person.id:05d}"
         person.save(update_fields=["sepa_mandate_ref"])
 
-    from design_studio.permissions import is_npo_profile
-    if is_npo_profile() or col.template.slug == "mitgliedsantrag":
+    if m_status == "active":
         member_role, _ = Role.objects.get_or_create(name="Mitglied")
         person.roles.add(member_role)
 
-    street = ((request.POST.get("street", "") if from_modal else extracted["street"]) or "").strip()[:140]
-    plz = ((request.POST.get("postal_code", "") if from_modal else extracted["postal_code"]) or "").strip()[:24]
-    city = ((request.POST.get("city", "") if from_modal else extracted["city"]) or "").strip()[:80]
     if (street or city) and not (updated_existing and person.addresses.exists()):
         Address.objects.create(
             person=person,
@@ -1809,9 +2068,23 @@ def builder_edit_view(request, pk=None):
         is_form_editor = request.POST.get("form_editor_mode") == "1"
         if is_form_editor:
             tpl.content_type = "form_inbox"
+            raw_logic = (request.POST.get("inbox_logic") or "").strip()
+            valid_logics = {k for k, _ in ListTemplate.INBOX_LOGIC_CHOICES}
+            if raw_logic in valid_logics:
+                tpl.inbox_logic = raw_logic
+            eff_logic = tpl.get_effective_inbox_logic()
+            active_form_flags = {"use_notes", "use_status"}
+            if eff_logic == "course_registration":
+                active_form_flags.add("use_amount")
+            elif eff_logic == "cancellation":
+                active_form_flags.add("use_end_date")
             for fdef in FIELD_DEFS:
-                setattr(tpl, fdef["key"], fdef["key"] in ("use_notes", "use_status"))
+                setattr(tpl, fdef["key"], fdef["key"] in active_form_flags)
         else:
+            raw_logic = (request.POST.get("inbox_logic") or "").strip()
+            valid_logics = {k for k, _ in ListTemplate.INBOX_LOGIC_CHOICES}
+            if raw_logic in valid_logics:
+                tpl.inbox_logic = raw_logic
             for fdef in FIELD_DEFS:
                 setattr(tpl, fdef["key"], request.POST.get(fdef["key"]) == "on")
 
@@ -2030,11 +2303,16 @@ def builder_edit_view(request, pk=None):
     ]
     custom_fields = tpl.custom_fields_json if (tpl and isinstance(tpl.custom_fields_json, list)) else []
     tpl_name = "list_kit/builder_form_edit.html" if initial_content_type == "form_inbox" else "list_kit/builder_edit.html"
+    inbox_logic_catalog = get_inbox_logic_catalog()
+    current_inbox_logic = tpl.get_effective_inbox_logic() if tpl else "inquiry"
     return render(request, tpl_name, {
         "tpl": tpl,
         "initial_content_type": initial_content_type,
         "has_inbox_collection": has_inbox_collection,
         "inbox_collection": inbox_collection,
+        "inbox_logic_catalog": inbox_logic_catalog,
+        "inbox_logic_catalog_json": json.dumps(inbox_logic_catalog),
+        "current_inbox_logic": current_inbox_logic,
         "field_defs_json": json.dumps(FIELD_DEFS),
         "active_keys_json": json.dumps(active_keys),
         "custom_fields_json": json.dumps(custom_fields),
