@@ -645,11 +645,11 @@ def entry_save_view(request, pk, entry_id=None):
         _is_mw_img = tpl.slug == "meine-werke-tpl"
         _mw_editorial_img = bool((entry.custom_data_json or {}).get("allow_editorial_use"))
         for idx, img_file in enumerate(request.FILES.getlist("images")):
-            if img_file.content_type not in _ARTWORK_ALLOWED_TYPES:
-                messages.warning(request, f"Bild „{img_file.name}“ übersprungen: Nur JPG, PNG oder WebP erlaubt.")
+            if not _is_allowed_image_file(img_file):
+                messages.warning(request, f"Bild „{img_file.name}“ übersprungen: Nicht unterstütztes Bildformat.")
                 continue
             if img_file.size > _ARTWORK_MAX_BYTES:
-                messages.warning(request, f"Bild „{img_file.name}“ übersprungen: Maximal 10 MB erlaubt.")
+                messages.warning(request, f"Bild „{img_file.name}“ übersprungen: Maximal 20 MB erlaubt.")
                 continue
             cap = (new_captions[idx] if idx < len(new_captions) else "").strip()[:200]
             ma = None
@@ -658,7 +658,7 @@ def entry_save_view(request, pk, entry_id=None):
                 ma = process_and_store_media(
                     img_file,
                     category="gallery",
-                    orientation="landscape",
+                    orientation="auto",
                     title=cap or entry.title,
                     alt_text=cap or entry.title,
                     user=request.user,
@@ -2362,8 +2362,24 @@ def entry_press_pdf_view(request, pk, entry_id):
 # Meine Werke – persönliche Kunstwerk-Galerie für eingeloggte Mitglieder
 # ---------------------------------------------------------------------------
 
-_ARTWORK_ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp"}
-_ARTWORK_MAX_BYTES = 10 * 1024 * 1024  # 10 MB
+_ARTWORK_ALLOWED_TYPES = {
+    "image/jpeg", "image/png", "image/webp", "image/gif",
+    "image/heic", "image/heif", "image/avif", "image/bmp", "image/tiff",
+}
+_ARTWORK_ALLOWED_EXTS = {
+    ".jpg", ".jpeg", ".mpo", ".png", ".webp", ".gif",
+    ".heic", ".heif", ".hif", ".avif", ".bmp", ".tif", ".tiff",
+}
+_ARTWORK_MAX_BYTES = 20 * 1024 * 1024  # 20 MB
+
+
+def _is_allowed_image_file(f) -> bool:
+    import os
+    ctype = (getattr(f, "content_type", "") or "").lower().split(";")[0].strip()
+    if ctype in _ARTWORK_ALLOWED_TYPES:
+        return True
+    ext = os.path.splitext(getattr(f, "name", "") or "")[1].lower()
+    return ext in _ARTWORK_ALLOWED_EXTS
 
 
 def _get_or_create_meine_werke_collection(user):
@@ -2425,21 +2441,21 @@ def meine_werke_view(request):
             # Cover image
             cover_file = request.FILES.get("cover_image")
             if cover_file:
-                if cover_file.content_type not in _ARTWORK_ALLOWED_TYPES:
-                    errors.append(f"Titelbild: Nur JPG, PNG oder WebP erlaubt (war: {cover_file.content_type}).")
+                if not _is_allowed_image_file(cover_file):
+                    errors.append(f"Titelbild: Nicht unterstütztes Bildformat ({cover_file.name}).")
                     cover_file = None
                 elif cover_file.size > _ARTWORK_MAX_BYTES:
-                    errors.append(f"Titelbild zu groß (max. 10 MB).")
+                    errors.append("Titelbild zu groß (max. 20 MB).")
                     cover_file = None
 
             # Additional images
             images_ok = []
             for img_file in request.FILES.getlist("images"):
-                if img_file.content_type not in _ARTWORK_ALLOWED_TYPES:
-                    errors.append(f"Bild „{img_file.name}“: Nur JPG, PNG oder WebP erlaubt.")
+                if not _is_allowed_image_file(img_file):
+                    errors.append(f"Bild „{img_file.name}“: Nicht unterstütztes Bildformat.")
                     continue
                 if img_file.size > _ARTWORK_MAX_BYTES:
-                    errors.append(f"Bild „{img_file.name}“ zu groß (max. 10 MB).")
+                    errors.append(f"Bild „{img_file.name}“ zu groß (max. 20 MB).")
                     continue
                 images_ok.append(img_file)
 

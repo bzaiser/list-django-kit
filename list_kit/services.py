@@ -661,6 +661,52 @@ def get_public_gallery_collections() -> list:
     )
 
 
+def get_or_create_recap_collection(user):
+    """Return (collection, created) for the default course/event recap gallery collection."""
+    from .models import Collection
+
+    seed_default_templates()
+    tpl = ListTemplate.objects.filter(slug="fotoalbum").first() or ListTemplate.objects.filter(content_type="gallery").first()
+    if tpl is None:
+        tpl = ListTemplate.objects.create(
+            slug="fotoalbum",
+            name="Fotoalbum / Impressionen",
+            icon="bi-images",
+            content_type="gallery",
+            description="Bildergalerie & Impressionen für Veranstaltungen und die Webseite.",
+            use_notes=True,
+            use_image=True,
+            use_start_date=True,
+            is_system=True,
+        )
+    col, created = Collection.objects.get_or_create(
+        slug="nachlesen",
+        defaults={
+            "title": "Kurs- & Veranstaltungs-Nachlesen",
+            "template": tpl,
+            "owner": user,
+            "responsible_user": user,
+            "description": "Foto-Nachlesen & Impressionen zu durchgeführten Kursen und Veranstaltungen.",
+            "is_public": True,
+        },
+    )
+    return col, created
+
+
+def get_gallery_collections_for_recap() -> list:
+    """Return gallery Collections suitable as target for course/event recaps."""
+    from .models import Collection
+
+    return list(
+        Collection.objects.filter(
+            Q(template__content_type="gallery")
+            | Q(template__slug__in=["fotoalbum", "foto-galerie-tpl"])
+        )
+        .select_related("template")
+        .order_by("title")
+    )
+
+
 def resolve_entry_linked_galleries(entries, limit: int = 6) -> None:
     """Attach `linked_galleries` list to each entry that has a gallery_link custom field."""
     from .models import Collection
