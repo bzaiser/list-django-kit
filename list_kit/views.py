@@ -13,9 +13,11 @@ from django.template.loader import get_template
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 
+from .antispam import verify_public_submit
 from .models import Collection, Entry, EntryDocument, EntryImage, ListTemplate
 from .services import (
     FIELD_DEFS,
@@ -1120,17 +1122,35 @@ def entry_duplicate_view(request, pk, entry_id):
     return redirect(f"{reverse('list_kit:collection_detail', args=[col.id])}?edit={dup.id}")
 
 
+def _safe_public_submit_redirect(request, col):
+    next_url = (request.POST.get("next") or "").strip()
+    if next_url and next_url.startswith("/") and url_has_allowed_host_and_scheme(
+        url=next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(next_url)
+    return redirect("list_kit:collection_detail", pk=col.id)
+
+
 @require_POST
 def public_submit_view(request, pk):
     col = get_object_or_404(Collection.objects.select_related("template", "owner"), pk=pk)
     if not (col.is_public and col.allow_public_submit):
         return HttpResponseForbidden("Öffentliche Einreichung nicht aktiviert.")
 
+    spam_res = verify_public_submit(request, col)
+    if not spam_res.allowed:
+        if spam_res.silent_drop:
+            messages.success(request, "Vielen Dank! Deine Anfrage wurde übermittelt.")
+        else:
+            messages.error(request, spam_res.user_message or "Anfrage konnte nicht übermittelt werden.")
+        return _safe_public_submit_redirect(request, col)
+
     title = (request.POST.get("title") or "").strip()
     if not title:
         messages.error(request, "Bitte einen Betreff / Titel angeben.")
-        next_url = (request.POST.get("next") or "").strip()
-        return redirect(next_url or "list_kit:collection_detail", pk=col.id) if not next_url else redirect(next_url)
+        return _safe_public_submit_redirect(request, col)
 
     custom_data = {}
     for cf in (col.template.custom_fields_json or []):
@@ -1214,10 +1234,7 @@ def public_submit_view(request, pk):
         )
     else:
         messages.success(request, "Vielen Dank! Deine Anfrage wurde übermittelt.")
-    next_url = (request.POST.get("next") or "").strip()
-    if next_url and next_url.startswith("/"):
-        return redirect(next_url)
-    return redirect("list_kit:collection_detail", pk=col.id)
+    return _safe_public_submit_redirect(request, col)
 
 
 @login_required

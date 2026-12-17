@@ -205,6 +205,7 @@ class ListKitTests(TestCase):
             "custom_absender_name": "Max",
             "custom_absender_email": "max@example.com",
             "next": "/lists/",
+            **self._spam_fields(form_col),
         })
         self.assertEqual(sub_resp.status_code, 302)
         created = Entry.objects.get(collection=form_col, title="Mitgliedsanfrage")
@@ -472,6 +473,7 @@ class ListKitTests(TestCase):
             "custom_einzugsermaechtigung": "Ja",
             "custom_satzung_akzeptiert": "Ja",
             "custom_portal_zugang": "Ja",
+            **self._spam_fields(col),
         })
         self.assertEqual(r.status_code, 302)
         entry = Entry.objects.get(collection=col, title="Antrag Test")
@@ -1089,6 +1091,164 @@ class ListKitTests(TestCase):
         r_dd = self.client.post(reverse("list_kit:entry_document_delete", args=[col.id, entry.id, doc.id]))
         self.assertEqual(r_dd.status_code, 200)
         self.assertEqual(entry.documents.count(), 0)
+
+    def _spam_fields(self, col, age_seconds=10, solve=True, use_math=False, difficulty=8):
+        import time
+        from unittest.mock import patch
+        from django.test import override_settings
+        from list_kit.antispam import (
+            HONEYPOT_FIELD,
+            MATH_FIELD,
+            POW_FIELD,
+            TOKEN_FIELD,
+            issue_form_challenge,
+            solve_pow,
+        )
+
+        with override_settings(LIST_KIT_SPAM_POW_DIFFICULTY=difficulty):
+            with patch("list_kit.antispam.time.time", return_value=time.time() - age_seconds):
+                ch = issue_form_challenge(col.id)
+        data = {
+            HONEYPOT_FIELD: "",
+            TOKEN_FIELD: ch["token"],
+        }
+        if use_math:
+            data[MATH_FIELD] = str(ch["math_a"] + ch["math_b"])
+        elif solve:
+            data[POW_FIELD] = solve_pow(ch["pow_salt"], ch["pow_difficulty"])
+        return data
+
+    def test_public_submit_antispam_layers(self):
+        from django.core.cache import cache
+        from django.template import Context, Template
+        from django.test import override_settings
+        from list_kit.antispam import HONEYPOT_FIELD, MATH_FIELD, POW_FIELD, TOKEN_FIELD
+
+        cache.clear()
+        seed_default_templates()
+        form_tpl = ListTemplate.objects.get(slug="kontakt-anfragen")
+        col = Collection.objects.create(
+            title="Kontakt Spam Test",
+            template=form_tpl,
+            owner=self.staff,
+            is_public=True,
+            allow_public_submit=True,
+        )
+        other_col = Collection.objects.create(
+            title="Anderes Formular",
+            template=form_tpl,
+            owner=self.staff,
+            is_public=True,
+            allow_public_submit=True,
+        )
+        url = reverse("list_kit:public_submit", args=[col.id])
+        anon = Client()
+
+        # 0. Template tag renders all anti-spam fields
+        rendered = Template("{% load list_kit_tags %}{% list_kit_spam_fields col %}").render(Context({"col": col}))
+        self.assertIn(f'name="{HONEYPOT_FIELD}"', rendered)
+        self.assertIn(f'name="{TOKEN_FIELD}"', rendered)
+        self.assertIn(f'name="{POW_FIELD}"', rendered)
+        self.assertIn(f'name="{MATH_FIELD}"', rendered)
+
+        # 1. Honeypot filled -> Silent Drop (no Entry)
+        hp_fields = self._spam_fields(col)
+        hp_fields[HONEYPOT_FIELD] = "https://bot.example"
+        r_hp = anon.post(url, {"title": "Bot Spam", "notes": "Buy now", **hp_fields})
+        self.assertEqual(r_hp.status_code, 302)
+        self.assertEqual(Entry.objects.filter(collection=col).count(), 0)
+
+        # 2. Missing / invalid token -> blocked
+        r_no_tok = anon.post(url, {"title": "No Token", "notes": "Hello"})
+        self.assertEqual(r_no_tok.status_code, 302)
+        self.assertEqual(Entry.objects.filter(collection=col).count(), 0)
+
+        # 3. Wrong collection token -> blocked
+        r_wrong_col = anon.post(url, {"title": "Wrong Col", **self._spam_fields(other_col)})
+        self.assertEqual(r_wrong_col.status_code, 302)
+        self.assertEqual(Entry.objects.filter(collection=col).count(), 0)
+
+        # 4. Too fast (< 3s) -> blocked
+        r_fast = anon.post(url, {"title": "Too Fast", **self._spam_fields(col, age_seconds=0)})
+        self.assertEqual(r_fast.status_code, 302)
+        self.assertEqual(Entry.objects.filter(collection=col).count(), 0)
+
+        # 5. Missing PoW & wrong math -> blocked
+        bad_pow = self._spam_fields(col, solve=False)
+        bad_pow[MATH_FIELD] = "999"
+        r_pow = anon.post(url, {"title": "Bad PoW", **bad_pow})
+        self.assertEqual(r_pow.status_code, 302)
+        self.assertEqual(Entry.objects.filter(collection=col).count(), 0)
+
+        # 6. Valid PoW submission -> accepted + open redirect neutralized
+        valid_fields = self._spam_fields(col)
+        r_ok = anon.post(url, {
+            "title": "Echte Anfrage 1",
+            "notes": "Hallo liebes Team!",
+            "next": "https://evil.example/phish",
+            **valid_fields,
+        })
+        self.assertEqual(r_ok.status_code, 302)
+        self.assertNotIn("evil.example", r_ok["Location"])
+        self.assertEqual(Entry.objects.filter(collection=col, title="Echte Anfrage 1").count(), 1)
+
+        # 7. Replay of same token/nonce -> blocked
+        r_replay = anon.post(url, {"title": "Replay Versuch", "notes": "Anders", **valid_fields})
+        self.assertEqual(r_replay.status_code, 302)
+        self.assertEqual(Entry.objects.filter(collection=col, title="Replay Versuch").count(), 0)
+
+        # 8. Duplicate content with fresh token -> Silent Drop
+        r_dup = anon.post(url, {
+            "title": "Echte Anfrage 1",
+            "notes": "Hallo liebes Team!",
+            **self._spam_fields(col),
+        })
+        self.assertEqual(r_dup.status_code, 302)
+        self.assertEqual(Entry.objects.filter(collection=col, title="Echte Anfrage 1").count(), 1)
+
+        # 9. Valid <noscript> math fallback (no PoW) -> accepted
+        r_math = anon.post(url, {
+            "title": "No-JS Anfrage",
+            "notes": "Ohne JavaScript gesendet.",
+            **self._spam_fields(col, solve=False, use_math=True),
+        })
+        self.assertEqual(r_math.status_code, 302)
+        self.assertEqual(Entry.objects.filter(collection=col, title="No-JS Anfrage").count(), 1)
+
+        # 10. Link-Spam (> 2 URLs) & BBCode -> Silent Drop
+        r_links = anon.post(url, {
+            "title": "SEO Offer",
+            "notes": "Visit https://a.example https://b.example and www.c.example now!",
+            **self._spam_fields(col),
+        })
+        self.assertEqual(r_links.status_code, 302)
+        self.assertEqual(Entry.objects.filter(collection=col, title="SEO Offer").count(), 0)
+
+        r_bb = anon.post(url, {
+            "title": "BBCode Spam",
+            "notes": "Check [url=https://spam.example]here[/url]",
+            **self._spam_fields(col),
+        })
+        self.assertEqual(r_bb.status_code, 302)
+        self.assertEqual(Entry.objects.filter(collection=col, title="BBCode Spam").count(), 0)
+
+        # 11. IP Rate-Limit (X-Forwarded-For)
+        cache.clear()
+        with override_settings(LIST_KIT_SPAM_RATE_LIMIT_SHORT=2):
+            for idx in range(2):
+                r_rl = anon.post(
+                    url,
+                    {"title": f"RL OK {idx}", "notes": f"Msg {idx}", **self._spam_fields(col)},
+                    HTTP_X_FORWARDED_FOR="203.0.113.42, 10.0.0.1",
+                )
+                self.assertEqual(r_rl.status_code, 302)
+            r_rl_block = anon.post(
+                url,
+                {"title": "RL Blocked", "notes": "Too many", **self._spam_fields(col)},
+                HTTP_X_FORWARDED_FOR="203.0.113.42, 10.0.0.1",
+            )
+            self.assertEqual(r_rl_block.status_code, 302)
+            self.assertEqual(Entry.objects.filter(collection=col, title="RL Blocked").count(), 0)
 
 
 if __name__ == "__main__":

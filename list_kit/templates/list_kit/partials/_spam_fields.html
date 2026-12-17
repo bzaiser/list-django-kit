@@ -1,0 +1,74 @@
+{% if enabled %}
+<div style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
+    <label for="id_{{ honeypot_field }}_{{ pow_salt }}">Website</label>
+    <input type="text" id="id_{{ honeypot_field }}_{{ pow_salt }}" name="{{ honeypot_field }}" value="" tabindex="-1" autocomplete="off">
+</div>
+<input type="hidden" name="{{ token_field }}" value="{{ token }}">
+<input type="hidden" name="{{ pow_field }}" value="" data-lk-pow-salt="{{ pow_salt }}" data-lk-pow-diff="{{ pow_difficulty }}" data-lk-pow-enabled="{% if pow_enabled %}1{% else %}0{% endif %}">
+{% if pow_enabled %}
+<div class="d-none" data-lk-math-fallback="{{ pow_salt }}">
+    <label class="form-label small fw-semibold">Sicherheitsfrage: Was ist {{ math_a }} + {{ math_b }}?</label>
+    <input type="text" name="{{ math_field }}" class="form-control" inputmode="numeric" autocomplete="off" placeholder="Ergebnis" disabled>
+</div>
+<noscript>
+    <div class="mb-2">
+        <label class="form-label small fw-semibold">Sicherheitsfrage: Was ist {{ math_a }} + {{ math_b }}?</label>
+        <input type="text" name="{{ math_field }}" class="form-control" inputmode="numeric" autocomplete="off" required placeholder="Ergebnis">
+    </div>
+</noscript>
+<script>
+(function () {
+    var inp = document.querySelector('input[data-lk-pow-salt="{{ pow_salt }}"]');
+    if (!inp || inp.dataset.lkBound) return;
+    inp.dataset.lkBound = '1';
+    var form = inp.closest('form');
+    if (!form) return;
+    var fallback = form.querySelector('[data-lk-math-fallback="{{ pow_salt }}"]');
+    if (!window.crypto || !window.crypto.subtle) {
+        if (fallback) {
+            fallback.classList.remove('d-none');
+            var mi = fallback.querySelector('input');
+            if (mi) { mi.disabled = false; mi.required = true; }
+        }
+        return;
+    }
+    var salt = inp.getAttribute('data-lk-pow-salt');
+    var diff = parseInt(inp.getAttribute('data-lk-pow-diff') || '14', 10);
+    var solving = null;
+    function checkBits(bytes, bits) {
+        var full = bits >> 3, rem = bits & 7;
+        for (var i = 0; i < full; i++) { if (bytes[i] !== 0) return false; }
+        if (rem && (bytes[full] >> (8 - rem)) !== 0) return false;
+        return true;
+    }
+    function solve() {
+        if (inp.value) return Promise.resolve(inp.value);
+        if (solving) return solving;
+        var enc = new TextEncoder();
+        solving = (async function () {
+            for (var n = 0; n < 2000000; n++) {
+                var buf = await crypto.subtle.digest('SHA-256', enc.encode(salt + ':' + n));
+                if (checkBits(new Uint8Array(buf), diff)) {
+                    inp.value = String(n);
+                    return inp.value;
+                }
+            }
+            return '';
+        })();
+        return solving;
+    }
+    form.addEventListener('focusin', function () { solve(); }, { once: true });
+    form.addEventListener('submit', function (e) {
+        if (inp.value) return;
+        e.preventDefault();
+        var btn = form.querySelector('button[type="submit"], input[type="submit"]');
+        if (btn) btn.disabled = true;
+        solve().then(function () {
+            if (btn) btn.disabled = false;
+            form.submit();
+        });
+    });
+})();
+</script>
+{% endif %}
+{% endif %}
