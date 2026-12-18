@@ -1183,6 +1183,20 @@ def public_submit_view(request, pk):
                 from cal_kit.models import CalendarEvent
                 ev = CalendarEvent.objects.select_related("offering_template").filter(pk=int(event_id)).first()
                 if ev:
+                    now = timezone.now()
+                    ev_is_past = False
+                    if getattr(ev, "recurrence_rule", "none") in ("", "none"):
+                        ev_is_past = bool(ev.end_at and ev.end_at < now)
+                    elif hasattr(ev, "get_occurrences"):
+                        from datetime import timedelta
+                        ev_is_past = not any(
+                            ev.get_occurrences(now, now + timedelta(days=365 * 3), max_count=1)
+                        )
+                    else:
+                        ev_is_past = bool(ev.end_at and ev.end_at < now)
+                    if ev_is_past:
+                        messages.error(request, "Dieser Termin hat bereits stattgefunden. Eine Anmeldung ist nicht mehr möglich.")
+                        return _safe_public_submit_redirect(request, col)
                     tpl_ev = getattr(ev, "offering_template", None)
                     base_fee = ev.fee_amount if ev.fee_amount is not None else (tpl_ev.fee_amount if tpl_ev and tpl_ev.fee_amount is not None else None)
                     nm_fee = tpl_ev.fee_non_member if tpl_ev and tpl_ev.fee_non_member is not None else None
